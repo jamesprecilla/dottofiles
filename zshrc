@@ -44,6 +44,7 @@ source /opt/homebrew/share/powerlevel10k/powerlevel10k.zsh-theme
 # ============================================================
 alias rzsh="source ~/.zshrc"
 alias zsh='h && nvim .zshrc'   # edit this config (NB: shadows the zsh binary)
+alias claudemd='nvim ~/.claude/CLAUDE.md'   # edit global Claude instructions
 alias c='clear'
 alias h='cd ~'
 alias ..="cd .."
@@ -59,7 +60,7 @@ alias ip='curl -s ifconfig.me && echo'
 alias bi="brew install"
 alias sl='pmset sleepnow'
 alias shine='sudo shutdown -h now'
-alias mcpq='uv run --directory ~/Documents/mcp-query mcp-query ui'   # open the mcp-query web UI (http://localhost:9847)
+alias mcpq='uv run --directory ~/work/Projects/mcp-query mcp-query ui'   # open the mcp-query web UI (http://localhost:9847)
 
 # ============================================================
 # Navigation — general folders
@@ -69,9 +70,11 @@ alias dc="cd ~/Documents"
 alias dw="cd ~/Downloads"
 alias odc="open ~/Documents"    # Finder on Documents
 alias odw="open ~/Downloads"    # Finder on Downloads
-alias dotto="cd ~/Documents/dottofiles"
+alias dotto="cd ~/personal/dottofiles"
 alias wk="cd ~/Work"
 alias zan="cd ~/Personal/Projects/zanoba"
+alias per="cd ~/Personal"
+alias pj="cd ~/Personal/Projects"
 
 # ============================================================
 # Navigation — projects
@@ -169,6 +172,7 @@ alias pull_branches='git remote update origin --prune'
 # Editors & AI tools
 # ============================================================
 alias cl="claude"
+alias cx="codex --profile kim"
 
 # ============================================================
 # Open URLs & remotes
@@ -190,7 +194,7 @@ alias opt="open http://test-01.otm.ai:9000"   # test-01 Portainer (Spotlight: op
 # ============================================================
 # Personal apps & misc
 # ============================================================
-alias navicat='~/Documents/dottofiles/navicat-premium-reset-trial/reset-trial.sh'
+alias navicat='~/personal/dottofiles/navicat-premium-reset-trial/reset-trial.sh'
 alias pwds="n ~/Personal/Docs/greyrat-vault/pwds"
 
 # ============================================================
