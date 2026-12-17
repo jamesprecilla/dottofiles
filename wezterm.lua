@@ -39,7 +39,7 @@ wezterm.on("format-tab-title", function(tab)
 end)
 
 config.font = wezterm.font("JetBrainsMono Nerd Font Mono")
-config.font_size = 25
+config.font_size = 20
 config.enable_tab_bar = true
 config.window_decorations = "RESIZE"
 config.color_scheme = "Catppuccin Latte"
