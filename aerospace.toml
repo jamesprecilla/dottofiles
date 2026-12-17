@@ -260,7 +260,7 @@ on-mode-changed = []
 
 [[on-window-detected]]
     if.app-id = 'com.github.wez.wezterm'
-    run = 'move-node-to-workspace D'
+    run = ['move-node-to-workspace D', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'com.microsoft.teams2'
