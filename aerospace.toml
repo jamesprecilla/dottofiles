@@ -38,7 +38,17 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 
 # Tell WhiteWindow (keyboard mouse tool) a workspace switch happened, so it
 # closes Movement Mode: AeroSpace workspaces are not macOS Spaces.
-exec-on-workspace-change = ['/usr/bin/notifyutil', '-p', 'com.james.whitewindow.workspace-changed']
+# Keep floating WezTerm windows on the active workspace.
+exec-on-workspace-change = ['/bin/bash', '-c', '''
+/usr/bin/notifyutil -p com.james.whitewindow.workspace-changed
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+aerospace list-windows --monitor all --app-bundle-id com.github.wez.wezterm --format '%{window-id} %{workspace}' |
+while read -r id workspace; do
+    if [[ "$workspace" != "$AEROSPACE_FOCUSED_WORKSPACE" ]]; then
+        aerospace move-node-to-workspace --window-id "$id" "$AEROSPACE_FOCUSED_WORKSPACE"
+    fi
+done
+''']
 
 # You can effectively turn off macOS "Hide application" (cmd-h) feature by toggling this flag
 # Useful if you don't use this macOS feature, but accidentally hit cmd-h or cmd-alt-h key
@@ -260,7 +270,7 @@ on-mode-changed = []
 
 [[on-window-detected]]
     if.app-id = 'com.github.wez.wezterm'
-    run = ['move-node-to-workspace D', 'layout floating']
+    run = 'layout floating'
 
 [[on-window-detected]]
     if.app-id = 'com.microsoft.teams2'
