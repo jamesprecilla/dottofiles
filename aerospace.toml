@@ -10,7 +10,7 @@ config-version = 2
 after-startup-command = []
 
 # Start AeroSpace at login
-start-at-login = false
+start-at-login = true
 
 # Normalizations. See: https://nikitabobko.github.io/AeroSpace/guide#normalization
 enable-normalization-flatten-containers = true
@@ -236,37 +236,51 @@ on-mode-changed = []
 # See: https://nikitabobko.github.io/AeroSpace/guide#on-window-detected-callback
 [[on-window-detected]]
     if.app-id = 'com.apple.Preview'
-    run = ['move-node-to-workspace S', 'layout floating', 'exec-and-forget ~/Documents/dottofiles/aerospace-fullwidth.js Preview']
+    run = ['move-node-to-workspace S', 'layout floating', 'exec-and-forget ~/personal/dottofiles/aerospace-fullwidth.js Preview']
 
 # Clipboard History (~/Documents/cliphist) floats, docked on the right by the app itself.
 [[on-window-detected]]
     if.app-name-regex-substring = 'cliphist'
     run = 'layout floating'
 
+# Microsoft Excel and Numbers float.
+[[on-window-detected]]
+    if.app-id = 'com.microsoft.Excel'
+    run = 'layout floating'
+
+[[on-window-detected]]
+    if.app-id = 'com.apple.Numbers'
+    run = 'layout floating'
+
+# macshot (screenshot tool) floats.
+[[on-window-detected]]
+    if.app-id = 'com.sw33tlie.macshot.macshot'
+    run = 'layout floating'
+
 # Send apps to their workspace when they open a window.
 [[on-window-detected]]
     if.app-id = 'com.1password.1password'
-    run = 'move-node-to-workspace 1'
+    run = ['move-node-to-workspace 1', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'org.mozilla.nightlyunofficial'
-    run = 'move-node-to-workspace N'
+    run = ['move-node-to-workspace N', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'org.mozilla.firefoxdeveloperedition'
-    run = 'move-node-to-workspace F'
+    run = ['move-node-to-workspace F', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'com.google.Chrome'
-    run = 'move-node-to-workspace F'
+    run = ['move-node-to-workspace F', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'com.apple.mail'
-    run = 'move-node-to-workspace M'
+    run = ['move-node-to-workspace M', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'com.navicat.NavicatPremium'
-    run = 'move-node-to-workspace Q'
+    run = ['move-node-to-workspace Q', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'com.github.wez.wezterm'
@@ -274,24 +288,28 @@ on-mode-changed = []
 
 [[on-window-detected]]
     if.app-id = 'com.microsoft.teams2'
-    run = 'move-node-to-workspace V'
+    run = ['move-node-to-workspace V', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'app.freelens.Freelens'
-    run = 'move-node-to-workspace X'
+    run = ['move-node-to-workspace X', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'com.usebruno.app'
-    run = 'move-node-to-workspace C'
+    run = ['move-node-to-workspace C', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'com.microsoft.VSCode'
-    run = 'move-node-to-workspace A'
+    run = ['move-node-to-workspace A', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'com.apple.finder'
-    run = 'move-node-to-workspace T'
+    run = ['move-node-to-workspace T', 'layout floating']
 
 [[on-window-detected]]
     if.app-id = 'org.openvpn.client.app'
-    run = 'move-node-to-workspace P'
+    run = ['move-node-to-workspace P', 'layout floating']
+
+# Every other window floats too (callbacks stop at the first match, so this catch-all must stay last).
+[[on-window-detected]]
+    run = 'layout floating'
