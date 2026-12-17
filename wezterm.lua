@@ -2,6 +2,10 @@ local wezterm = require("wezterm")
 
 local config = wezterm.config_builder()
 
+wezterm.on("window-config-reloaded", function(window, pane)
+  window:perform_action(wezterm.action.SetWindowLevel("AlwaysOnTop"), pane)
+end)
+
 -- Codex emits a BEL when it needs approval. Bring that exact pane and its
 -- containing WezTerm window to the foreground, even from another app/Space.
 wezterm.on("bell", function(window, pane)
