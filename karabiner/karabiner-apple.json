@@ -4,6 +4,20 @@
             "complex_modifications": {
                 "rules": [
                     {
+                        "description": "VS Code: Left Option + ` poi vocale = vocale accentata (la vocale manda il dead key solo dopo, così l'F19 al rilascio di Option non cancella l'accento)",
+                        "manipulators": [
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }], "from": { "key_code": "grave_accent_and_tilde", "modifiers": { "mandatory": ["left_option"] } }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 1 } }] },
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }], "from": { "key_code": "non_us_backslash", "modifiers": { "mandatory": ["left_option"] } }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 1 } }] },
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "a" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "a" }] },
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "e" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "e" }] },
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "i" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "i" }] },
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "o" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "o" }] },
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "u" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "u" }] },
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "spacebar" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "spacebar" }] },
+                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "escape" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }] }
+                        ]
+                    },
+                    {
                         "description": "VS Code: rilascio di Left Option invia F19 (apre il file selezionato nella tendina editor)",
                         "manipulators": [
                             {
@@ -1460,8 +1474,21 @@
                         ]
                     },
                     {
-                        "description": "YUNZII M1: front side button (button 5) = scroll to top (Home), back side button (button 4) = scroll to bottom (End)",
+                        "description": "YUNZII M1: back side button (button 4) held = hold Right Shift (Handy push-to-talk dictation, transcribes on release), tapped = Enter; front side button (button 5) = Home",
                         "manipulators": [
+                            {
+                                "conditions": [
+                                    { "identifiers": [{ "product_id": 64108, "vendor_id": 9639 }], "type": "device_if" }
+                                ],
+                                "from": { "pointing_button": "button4" },
+                                "to_if_alone": [{ "key_code": "return_or_enter" }],
+                                "to_if_held_down": [{ "key_code": "right_shift" }],
+                                "parameters": {
+                                    "basic.to_if_alone_timeout_milliseconds": 250,
+                                    "basic.to_if_held_down_threshold_milliseconds": 250
+                                },
+                                "type": "basic"
+                            },
                             {
                                 "conditions": [
                                     { "identifiers": [{ "product_id": 64108, "vendor_id": 9639 }], "type": "device_if" }
@@ -1469,13 +1496,35 @@
                                 "from": { "pointing_button": "button5" },
                                 "to": [{ "key_code": "home" }],
                                 "type": "basic"
+                            }
+                        ]
+                    },
+                    {
+                        "description": "Cmd+Shift+V: paste the screenshot whose path is on the clipboard as an image (only while clip_image_path = 1, set by screenshot-path.sh; ss-paste-image.sh swaps path -> image, then the paste key follows: Ctrl+V in WezTerm for Claude Code, Cmd+V elsewhere)",
+                        "manipulators": [
+                            {
+                                "conditions": [
+                                    { "name": "clip_image_path", "type": "variable_if", "value": 1 },
+                                    { "bundle_identifiers": ["^com\\.github\\.wez\\.wezterm$"], "type": "frontmost_application_if" }
+                                ],
+                                "from": { "key_code": "v", "modifiers": { "mandatory": ["command", "shift"] } },
+                                "to": [
+                                    { "shell_command": "$HOME/.local/bin/ss-paste-image.sh" },
+                                    { "key_code": "vk_none", "hold_down_milliseconds": 300 },
+                                    { "key_code": "v", "modifiers": ["left_control"] }
+                                ],
+                                "type": "basic"
                             },
                             {
                                 "conditions": [
-                                    { "identifiers": [{ "product_id": 64108, "vendor_id": 9639 }], "type": "device_if" }
+                                    { "name": "clip_image_path", "type": "variable_if", "value": 1 }
                                 ],
-                                "from": { "pointing_button": "button4" },
-                                "to": [{ "key_code": "end" }],
+                                "from": { "key_code": "v", "modifiers": { "mandatory": ["command", "shift"] } },
+                                "to": [
+                                    { "shell_command": "$HOME/.local/bin/ss-paste-image.sh" },
+                                    { "key_code": "vk_none", "hold_down_milliseconds": 300 },
+                                    { "key_code": "v", "modifiers": ["left_command"] }
+                                ],
                                 "type": "basic"
                             }
                         ]
