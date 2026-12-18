@@ -146,10 +146,9 @@ end
 hs.urlevent.bind("wez-toggle", toggleAll)
 
 -- Mouse wheel click (Karabiner -> hammerspoon://wez-layout): with a WezTerm window on screen,
--- cycle it: your size -> right half -> whole screen -> your size (still floating, not macOS
--- full screen). With no WezTerm window on screen it stays a normal middle click.
+-- switch it between the right third and the whole screen (still floating, not macOS full
+-- screen). With no WezTerm window on screen it stays a normal middle click.
 local function near(a, b) return math.abs(a.x-b.x) < 8 and math.abs(a.y-b.y) < 8 and math.abs(a.w-b.w) < 8 and math.abs(a.h-b.h) < 8 end
-local custom = {}
 hs.urlevent.bind("wez-layout", function()
   local app = hs.application.get("com.github.wez.wezterm")
   local w
@@ -162,17 +161,9 @@ hs.urlevent.bind("wez-layout", function()
   end
   if not w then hs.eventtap.otherClick(hs.mouse.absolutePosition(), 0, 2) return end
   local vf, f = (w:screen() or hs.screen.mainScreen()):frame(), w:frame()
-  local half = {x = vf.x + vf.w / 2, y = vf.y, w = vf.w / 2, h = vf.h}
+  local third = {x = vf.x + vf.w * 2 / 3, y = vf.y, w = vf.w / 3, h = vf.h}
   local full = {x = vf.x, y = vf.y, w = vf.w, h = vf.h}
-  local id = w:id()
-  if near(f, full) then
-    w:setFrame(custom[id] or half, 0)
-  elseif near(f, half) then
-    w:setFrame(full, 0)
-  else
-    custom[id] = f
-    w:setFrame(half, 0)
-  end
+  w:setFrame(near(f, third) and full or third, 0)
 end)
 
 -- AeroSpace resizes WezTerm's floating windows to tile frames when the app is unhidden

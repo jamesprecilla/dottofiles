@@ -1474,7 +1474,7 @@
                         ]
                     },
                     {
-                        "description": "YUNZII M1: back side button (button 4) held = hold Right Shift (Handy push-to-talk dictation, transcribes on release), tapped = Enter; front side button (button 5) = hide / show WezTerm (hammerspoon://wez-toggle, wez-bubble.lua); wheel click (button 3) = cycle WezTerm size: yours / right half / whole screen (hammerspoon://wez-layout; a normal middle click when no WezTerm window is on screen)",
+                        "description": "YUNZII M1: back side button (button 4) held = hold Right Shift (Handy push-to-talk dictation, transcribes on release), tapped = Enter; front side button (button 5) = hide / show WezTerm (hammerspoon://wez-toggle, wez-bubble.lua); wheel click (button 3) = switch WezTerm between right third and whole screen (hammerspoon://wez-layout; a normal middle click when no WezTerm window is on screen)",
                         "manipulators": [
                             {
                                 "conditions": [
