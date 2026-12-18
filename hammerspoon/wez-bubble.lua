@@ -102,13 +102,24 @@ local function update()
 end
 update()
 
--- Mouse front button (Karabiner -> hammerspoon://wez-toggle): WezTerm in front -> hide it
+-- Mouse front button (Karabiner -> hammerspoon://wez-toggle): WezTerm on screen -> hide it
 -- (like Cmd+H: instant, no minimize animation); otherwise show it, restore any minimized
 -- window and bring WezTerm forward.
+-- AeroSpace parks windows of other workspaces in the bottom-right corner.
+local function parked(w)
+  local f, s = w:frame(), (w:screen() or hs.screen.mainScreen()):fullFrame()
+  return f.x >= s.x + s.w - 10
+end
+
 local function toggleAll()
   local app = hs.application.get("com.github.wez.wezterm")
   if not app then hs.application.launchOrFocusByBundleID("com.github.wez.wezterm") return end
-  if app:isFrontmost() and not app:isHidden() then app:hide() return end
+  -- Hide whenever a WezTerm window is on screen, even if another app has the focus.
+  if not app:isHidden() then
+    for _,w in ipairs(app:allWindows()) do
+      if w:isStandard() and not w:isMinimized() and w:isVisible() and not parked(w) then app:hide() return end
+    end
+  end
   app:unhide()
   local first
   for _,w in ipairs(app:allWindows()) do
