@@ -38,12 +38,16 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 
 # Tell WhiteWindow (keyboard mouse tool) a workspace switch happened, so it
 # closes Movement Mode: AeroSpace workspaces are not macOS Spaces.
-# Minimize WezTerm on every switch (Hammerspoon hammerspoon/wez-bubble.lua): its bubble or the
-# mouse button brings it back on the active workspace.
+# Keep floating WezTerm windows on the active workspace.
 exec-on-workspace-change = ['/bin/bash', '-c', '''
 /usr/bin/notifyutil -p com.james.whitewindow.workspace-changed
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-open -g hammerspoon://wez-minimize
+aerospace list-windows --monitor all --app-bundle-id com.github.wez.wezterm --format '%{window-id} %{workspace}' |
+while read -r id workspace; do
+    if [[ "$workspace" != "$AEROSPACE_FOCUSED_WORKSPACE" ]]; then
+        aerospace move-node-to-workspace --window-id "$id" "$AEROSPACE_FOCUSED_WORKSPACE"
+    fi
+done
 # Sometimes a floating window of the new workspace stays parked in the hidden corner:
 # Hammerspoon (hammerspoon/aerospace-unstick.lua) puts it back on screen.
 ids=$(aerospace list-windows --workspace "$AEROSPACE_FOCUSED_WORKSPACE" --format '%{window-id}' | paste -sd, -)

@@ -23,28 +23,12 @@ local function draw(b, collapsed)
   })
 end
 
--- AeroSpace parks windows of other workspaces in the bottom-right corner.
-local function parked(w)
-  local f, s = w:frame(), (w:screen() or hs.screen.mainScreen()):fullFrame()
-  return f.x >= s.x + s.w - 10
-end
-
--- Unminimize into the AeroSpace workspace you are on, at the saved frame.
-local AS = "/opt/homebrew/bin/aerospace "
-local function restore(w, b)
-  w:unminimize()
-  hs.timer.doAfter(.15, function()
-    local ws = (hs.execute(AS .. "list-workspaces --focused") or ""):gsub("%s+$", "")
-    if ws ~= "" then hs.execute(AS .. "move-node-to-workspace --window-id " .. w:id() .. " " .. ws) end
-    if b and b.saved then w:setFrame(b.saved, 0) end
-    w:focus()
-  end)
-end
-
 local function toggle(b)
   local w = b.window
   if w:isMinimized() then
-    restore(w, b)
+    w:unminimize()
+    if b.saved and w:frame() ~= b.saved then w:setFrame(b.saved,0) end
+    w:focus()
   else
     b.saved = w:frame()
     w:minimize()
@@ -86,7 +70,7 @@ local function update()
       local b = controls[id] or create(w)
       controls[id] = b
       local small, c = w:isMinimized(), b.canvas
-      if not small and not restoring and not app:isHidden() and w:isVisible() and not parked(w) then b.frame = w:frame() end
+      if not small and not restoring and not app:isHidden() and w:isVisible() then b.frame = w:frame() end
       if small or w:isVisible() then
         local f = (small and b.saved) or w:frame()
         local screen = w:screen() or hs.screen.mainScreen()
@@ -129,7 +113,11 @@ local function toggleAll()
   local first
   for _,w in ipairs(app:allWindows()) do
     if w:isStandard() then
-      if w:isMinimized() then restore(w, controls[w:id()]) end
+      if w:isMinimized() then
+        w:unminimize()
+        local b = controls[w:id()]
+        if b and b.saved and w:frame() ~= b.saved then w:setFrame(b.saved,0) end
+      end
       first = first or w
     end
   end
@@ -137,18 +125,6 @@ local function toggleAll()
   if first then first:focus() end
 end
 hs.urlevent.bind("wez-toggle", toggleAll)
-
--- AeroSpace workspace switch (aerospace.toml -> hammerspoon://wez-minimize): minimize every
--- WezTerm window, remembering where it was; the bubble or the mouse button brings it back.
-hs.urlevent.bind("wez-minimize", function()
-  for _,b in pairs(controls) do
-    local w = b.window
-    if not w:isMinimized() then
-      b.saved = b.frame or w:frame()
-      w:minimize()
-    end
-  end
-end)
 
 -- AeroSpace resizes WezTerm's floating windows to tile frames when the app is unhidden
 -- (one window = full screen). Remember each frame on hide, put it back on unhide.
