@@ -1474,7 +1474,7 @@
                         ]
                     },
                     {
-                        "description": "YUNZII M1: back side button (button 4) held = hold Right Shift (Handy push-to-talk dictation, transcribes on release), tapped = Enter; front side button (button 5) = hide / show WezTerm (hammerspoon://wez-toggle, wez-bubble.lua)",
+                        "description": "YUNZII M1: back side button (button 4) held = hold Right Shift (Handy push-to-talk dictation, transcribes on release), tapped = Enter; front side button (button 5) = hide / show WezTerm (hammerspoon://wez-toggle, wez-bubble.lua); wheel click (button 3) = cycle WezTerm size: yours / right half / whole screen (hammerspoon://wez-layout; a normal middle click when no WezTerm window is on screen)",
                         "manipulators": [
                             {
                                 "conditions": [
@@ -1495,6 +1495,14 @@
                                 ],
                                 "from": { "pointing_button": "button5" },
                                 "to": [{ "shell_command": "open -g hammerspoon://wez-toggle" }],
+                                "type": "basic"
+                            },
+                            {
+                                "conditions": [
+                                    { "identifiers": [{ "product_id": 64108, "vendor_id": 9639 }], "type": "device_if" }
+                                ],
+                                "from": { "pointing_button": "button3" },
+                                "to": [{ "shell_command": "open -g hammerspoon://wez-layout" }],
                                 "type": "basic"
                             }
                         ]
