@@ -12,6 +12,8 @@ vim.opt.cursorline = true
 vim.opt.cmdheight = 0
 vim.opt.ignorecase = true
 vim.opt.smartcase = true
+-- Esc clears the search highlight
+vim.keymap.set("n", "<Esc>", "<cmd>nohlsearch<CR>")
 
 -- Yanks (y) also go to the system clipboard; deletes (d/x/c) stay in nvim's registers
 vim.api.nvim_create_autocmd("TextYankPost", {
@@ -244,7 +246,6 @@ if vim.uv.fs_stat(lazypath) then
         pcall(telescope.load_extension, "fzf")
 
         vim.keymap.set("n", "<leader>ff", builtin.find_files, { desc = "Find files" })
-        vim.keymap.set("n", "<C-r>", builtin.find_files, { desc = "Find files" })
         vim.keymap.set("n", "<leader>fg", builtin.live_grep, { desc = "Live grep" })
         vim.keymap.set("n", "<leader>fb", builtin.buffers, { desc = "Find buffers" })
         vim.keymap.set("n", "<leader>fh", builtin.help_tags, { desc = "Help tags" })
@@ -256,7 +257,7 @@ if vim.uv.fs_stat(lazypath) then
       end,
     },
   }, {
-    lockfile = "/Users/james/Documents/dottofiles/nvim/lazy-lock.json",
+    lockfile = "/Users/james/personal/dottofiles/nvim/lazy-lock.json",
   })
 else
   vim.schedule(function()

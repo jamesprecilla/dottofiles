@@ -54,6 +54,7 @@ alias n='nvim'
 alias cb='pbcopy <'            # copy file contents to clipboard: cb <file>
 alias fs='du -sh'              # folder size
 alias cs='du -sh *'            # size of each item inside a folder
+alias space='df -h /System/Volumes/Data'   # free disk space
 alias time="date +'%T'"        # NB: shadows the time keyword
 alias day='date "+%a %b %d"'
 alias ip='curl -s ifconfig.me && echo'

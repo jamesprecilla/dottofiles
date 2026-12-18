@@ -1,5 +1,6 @@
 -- One control per WezTerm window. Native minimization preserves the terminal.
 local controls = {}
+local restoring = false
 local function clamp(v, lo, hi) return math.max(lo, math.min(v, hi)) end
 local function place(p, screen, size)
   local f = screen:frame()
@@ -69,6 +70,7 @@ local function update()
       local b = controls[id] or create(w)
       controls[id] = b
       local small, c = w:isMinimized(), b.canvas
+      if not small and not restoring and not app:isHidden() and w:isVisible() then b.frame = w:frame() end
       if small or w:isVisible() then
         local f = (small and b.saved) or w:frame()
         local screen = w:screen() or hs.screen.mainScreen()
@@ -99,4 +101,47 @@ local function update()
   end
 end
 update()
-return {timer=hs.timer.doEvery(.15,update),controls=controls}
+
+-- Mouse front button (Karabiner -> hammerspoon://wez-toggle): WezTerm in front -> hide it
+-- (like Cmd+H: instant, no minimize animation); otherwise show it, restore any minimized
+-- window and bring WezTerm forward.
+local function toggleAll()
+  local app = hs.application.get("com.github.wez.wezterm")
+  if not app then hs.application.launchOrFocusByBundleID("com.github.wez.wezterm") return end
+  if app:isFrontmost() and not app:isHidden() then app:hide() return end
+  app:unhide()
+  local first
+  for _,w in ipairs(app:allWindows()) do
+    if w:isStandard() then
+      if w:isMinimized() then
+        w:unminimize()
+        local b = controls[w:id()]
+        if b and b.saved and w:frame() ~= b.saved then w:setFrame(b.saved,0) end
+      end
+      first = first or w
+    end
+  end
+  app:activate(true)
+  if first then first:focus() end
+end
+hs.urlevent.bind("wez-toggle", toggleAll)
+
+-- AeroSpace resizes WezTerm's floating windows to tile frames when the app is unhidden
+-- (one window = full screen). Remember each frame on hide, put it back on unhide.
+local function restoreFrames()
+  for _,b in pairs(controls) do
+    if b.beforeHide and not b.window:isMinimized() then b.window:setFrame(b.beforeHide, 0) end
+  end
+end
+local appWatcher = hs.application.watcher.new(function(_, event, app)
+  if not app or app:bundleID() ~= "com.github.wez.wezterm" then return end
+  if event == hs.application.watcher.hidden then
+    for _,b in pairs(controls) do b.beforeHide = b.frame end
+  elseif event == hs.application.watcher.unhidden then
+    restoring = true
+    hs.timer.doAfter(.2, restoreFrames)
+    hs.timer.doAfter(.7, function() restoreFrames(); restoring = false end)
+  end
+end):start()
+
+return {timer=hs.timer.doEvery(.15,update),controls=controls,toggleAll=toggleAll,appWatcher=appWatcher}

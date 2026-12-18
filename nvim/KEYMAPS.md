@@ -5,7 +5,6 @@ Leader key: `Space`
 ## Search
 
 - `<leader>ff` : find files
-- `<C-r>` : quick file switch with Telescope file search
 - `<leader>fg` : search text across the project with Telescope live grep
 - `<leader>fb` : list open buffers
 - `<leader>fh` : search help tags
@@ -59,5 +58,5 @@ Your movement keys are remapped from the standard Vim defaults:
 - Git Telescope commands work from the repository of the current file, not from the parent `prod` directory
 - Inline Git blame is disabled to avoid layout shift; use `<leader>hb` on demand
 - CSV files use `csvview.nvim` for a structured view inside Neovim
-- Your config is stored in `~/Documents/dottofiles/nvim/init.lua`
+- Your config is stored in `~/personal/dottofiles/nvim/init.lua`
 - Shell alias `ncom` opens this file directly

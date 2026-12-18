@@ -13,13 +13,13 @@ Password-protected web page listing the BLOR **production errors** stored in AWS
 
 ## What it shows
 
-A CloudWatch Logs Insights query on log group `blor-website-log-group` (eu-central-1):
+Two sites, picked with the BLOR / QRCODENOW switch at the top (`APPS` in `server.py`, `?app=blor|qrcode` on the API): BLOR reads log group `blor-website-log-group` (env `LOG_GROUP`, frame prefix `/var/www/html/app/`), QRCODENOW reads `qrcodenow-log-group` (env `QR_LOG_GROUP`, prefix `/var/www/html/`; phplibs names the group `{LOG_SERVICE_NAME}-log-group`, so it must match qrcodenow's prod `LOG_SERVICE_NAME`). Reading the QR group needs the AWS role/key to have access to it. A CloudWatch Logs Insights query on the chosen group (eu-central-1):
 
 ```
 fields @timestamp, @message | filter level = "error" | sort @timestamp desc | limit 1000
 ```
 
-So only entries logged with `Logger->error()` (`level = "error"`). Time ranges: 1h, 24h, 7d (default), 30d, 90d (log retention is 90 days). Max 1000 rows per query; the response carries `matched` so the page can say when results were cut off. Each `@message` is JSON: `note`, `code`, `stacktrace` (JSON frames, paths stripped of `/var/www/html/app/`, `vendor/` frames flagged) and any other keys go to `extra`. Results are cached 60 s per range (`?refresh=1` bypasses it). The page groups errors by message.
+So only entries logged with `Logger->error()` (`level = "error"`). Time ranges: 1h, 24h, 7d (default), 30d, 90d (log retention is 90 days). Max 1000 rows per query; the response carries `matched` so the page can say when results were cut off. Each `@message` is JSON: `note`, `code`, `stacktrace` (JSON frames, paths stripped of `/var/www/html/app/`, `vendor/` frames flagged) and any other keys go to `extra`. Results are cached 60 s per site and range (`?refresh=1` bypasses it). The page groups errors by message.
 
 ## Auth
 
@@ -35,7 +35,7 @@ Defaults for the SSO values are in `server.py`; every setting can be overridden 
 
 ## API (all need the cookie except `/healthz`)
 
-- `GET /api/errors?range=7d[&refresh=1]` — the errors; `409 {needLogin}` if AWS login is needed, `502` on CloudWatch errors.
+- `GET /api/errors?app=blor|qrcode&range=7d[&refresh=1]` — the errors; `409 {needLogin}` if AWS login is needed, `502` on CloudWatch errors.
 - `GET /api/status` — AWS mode (`credentials` / `sso`), connected state, role, log group.
 - `POST /api/aws/login` — start the SSO device login (returns code + URL).
 - `GET /api/aws/poll` — poll the device login: `pending` / `ok` / `expired` / `denied`.

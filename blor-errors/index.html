@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BLOR Errors</title>
+<title>Prod Errors</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23161a22'/><text x='12' y='23' font-family='monospace' font-size='16' fill='%23ff7a6b'>!</text></svg>">
 <style>
   :root {
@@ -96,7 +96,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1><span>!</span> blor errors</h1>
+    <h1><span>!</span> <span id="appname" style="color:inherit">blor</span> errors</h1>
     <span class="sub" id="group">prod · CloudWatch</span>
     <div class="right">
       <span class="chip" id="aws">…</span>
@@ -105,6 +105,7 @@
   </header>
 
   <div class="bar">
+    <div class="seg" id="apps"></div>
     <div class="seg" id="ranges"></div>
     <div class="seg" id="views">
       <button data-v="grouped">Grouped</button><button data-v="all">All</button>
@@ -122,7 +123,8 @@
 
 <script>
 const RANGES = [["1h","1 hour"],["24h","24 hours"],["7d","7 days"],["30d","30 days"],["90d","90 days"]];
-const st = { range: localGet("range") || "7d", view: localGet("view") || "grouped", data: null, open: new Set() };
+let APPS = { blor: { label: "BLOR", logGroup: "" } };
+const st = { app: localGet("app") || "blor", range: localGet("range") || "7d", view: localGet("view") || "grouped", data: null, open: new Set() };
 const $ = id => document.getElementById(id);
 
 function localGet(k) { try { return localStorage.getItem("be." + k); } catch { return null; } }
@@ -147,6 +149,10 @@ const headline = note => note.split(/ \| | - user:| Query:|\{/)[0].trim() || not
 const groupKey = it => headline(it.note).replace(/\b[0-9a-f]{8,}\b/gi, "#").replace(/\d+/g, "#").slice(0, 120) + "@" + where(it);
 
 function renderControls() {
+  if (!APPS[st.app]) st.app = Object.keys(APPS)[0];
+  $("apps").innerHTML = Object.entries(APPS).map(([k, a]) => `<button data-a="${k}" class="${k === st.app ? "on" : ""}">${esc(a.label)}</button>`).join("");
+  $("appname").textContent = APPS[st.app].label.toLowerCase();
+  $("group").textContent = `prod · ${APPS[st.app].logGroup || "CloudWatch"}`;
   $("ranges").innerHTML = RANGES.map(([k]) => `<button data-r="${k}" class="${k === st.range ? "on" : ""}">${k}</button>`).join("");
   document.querySelectorAll("#views button").forEach(b => b.classList.toggle("on", b.dataset.v === st.view));
 }
@@ -170,7 +176,7 @@ function toMarkdown(it, list) {
     : `- **Time:** ${iso(it.ts)}`);
   if (it.code) out.push(`- **Code:** ${it.code}`);
   if (where(it)) out.push(`- **Where:** \`${where(it)}\``);
-  out.push(`- **Source:** BLOR prod · ${$("group").textContent.replace(/^prod · /, "")}`, "", "## Message", "", fence(it.note));
+  out.push(`- **Source:** ${APPS[st.app].label} prod · ${$("group").textContent.replace(/^prod · /, "")}`, "", "## Message", "", fence(it.note));
   if (Object.keys(it.extra || {}).length) out.push("", "## Data", "", fence(JSON.stringify(it.extra, null, 2)));
   if (it.frames.length) out.push("", "## Stack trace", "", fence(it.frames.map(f => `${f.file}:${f.line} ${f.fn}`).join("\n")));
   return out.join("\n") + "\n";
@@ -217,7 +223,7 @@ function exportShown(format) {
     body = "\ufeff" + [cols.join(","), ...rows.map(r => cols.map(c => cell(r[c])).join(","))].join("\r\n");
     type = "text/csv;charset=utf-8";
   }
-  const name = `blor-errors-${st.data.range}${$("q").value.trim() ? "-filtered" : ""}-${new Date().toISOString().slice(0, 10)}.${format}`;
+  const name = `${st.data.app}-errors-${st.data.range}${$("q").value.trim() ? "-filtered" : ""}-${new Date().toISOString().slice(0, 10)}.${format}`;
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([body], { type })), download: name });
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -305,7 +311,7 @@ async function loadStatus() {
   const r = await fetch("/api/status");
   if (r.status === 401) return location.reload();
   const s = await r.json();
-  $("group").textContent = `prod · ${s.logGroup}`;
+  if (s.apps) { APPS = s.apps; renderControls(); }
   const chip = $("aws");
   if (s.mode === "credentials") { chip.textContent = "AWS key"; chip.className = "chip"; chip.title = ""; }
   else if (s.connected) {
@@ -320,9 +326,9 @@ let loading = 0;
 async function load(force) {
   const mine = ++loading;
   $("summary").textContent = "Loading…";
-  if (!st.data || st.data.range !== st.range) $("list").innerHTML = "";
+  if (!st.data || st.data.range !== st.range || st.data.app !== st.app) $("list").innerHTML = "";
   try {
-    const r = await fetch(`/api/errors?range=${st.range}${force ? "&refresh=1" : ""}`);
+    const r = await fetch(`/api/errors?app=${st.app}&range=${st.range}${force ? "&refresh=1" : ""}`);
     if (mine !== loading) return;
     if (r.status === 401) return location.reload();
     const j = await r.json();
@@ -334,6 +340,7 @@ async function load(force) {
   }
 }
 
+$("apps").onclick = e => { const a = e.target.dataset.a; if (!a) return; st.app = a; localSet("app", a); st.open.clear(); st.data = null; renderControls(); load(); };
 $("ranges").onclick = e => { const r = e.target.dataset.r; if (!r) return; st.range = r; localSet("range", r); st.open.clear(); renderControls(); load(); };
 $("views").onclick = e => { const v = e.target.dataset.v; if (!v) return; st.view = v; localSet("view", v); renderControls(); render(); };
 $("q").oninput = render;

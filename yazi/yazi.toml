@@ -18,6 +18,9 @@ audio = [
 sheet = [
 	{ run = "vd -- %s", block = true, desc = "VisiData" },
 ]
+doc = [
+	{ run = 'case %s1 in *.doc|*.DOC) textutil -convert txt -stdout -- %s1 | less ;; *) md="${TMPDIR:-/tmp}/op-yazi.md"; pandoc -f docx -t gfm --wrap=none -o "$md" -- %s1 && mdr "$md"; rm -f "$md" ;; esac', block = true, desc = "pandoc | mdr" },
+]
 
 [open]
 prepend_rules = [
@@ -26,6 +29,7 @@ prepend_rules = [
 	{ url = "*.{mp4,mkv,MP4,MKV}", use = [ "video", "open", "reveal" ] },
 	{ url = "*.{mp3,m4a,MP3,M4A}", use = [ "audio", "open", "reveal" ] },
 	{ url = "*.{csv,xls,xlsx,CSV,XLS,XLSX}", use = [ "sheet", "open", "reveal" ] },
+	{ url = "*.{doc,docx,DOC,DOCX}", use = [ "doc", "open", "reveal" ] },
 ]
 
 # Sharper preview pane for large images (defaults: 600x900).

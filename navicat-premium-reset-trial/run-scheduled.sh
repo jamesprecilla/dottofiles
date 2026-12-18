@@ -12,7 +12,7 @@ if pgrep -x 'Navicat Premium' >/dev/null; then
     exit 0
 fi
 
-script="$HOME/Documents/dottofiles/navicat-premium-reset-trial/reset-trial.sh"
+script="$HOME/personal/dottofiles/navicat-premium-reset-trial/reset-trial.sh"
 if [ ! -f "$script" ]; then
     log "Failed: script missing at $script"
     exit 1

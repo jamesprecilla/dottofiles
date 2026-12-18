@@ -1474,7 +1474,7 @@
                         ]
                     },
                     {
-                        "description": "YUNZII M1: back side button (button 4) held = hold Right Shift (Handy push-to-talk dictation, transcribes on release), tapped = Enter; front side button (button 5) = Home",
+                        "description": "YUNZII M1: back side button (button 4) held = hold Right Shift (Handy push-to-talk dictation, transcribes on release), tapped = Enter; front side button (button 5) = hide / show WezTerm (hammerspoon://wez-toggle, wez-bubble.lua)",
                         "manipulators": [
                             {
                                 "conditions": [
@@ -1494,7 +1494,7 @@
                                     { "identifiers": [{ "product_id": 64108, "vendor_id": 9639 }], "type": "device_if" }
                                 ],
                                 "from": { "pointing_button": "button5" },
-                                "to": [{ "key_code": "home" }],
+                                "to": [{ "shell_command": "open -g hammerspoon://wez-toggle" }],
                                 "type": "basic"
                             }
                         ]

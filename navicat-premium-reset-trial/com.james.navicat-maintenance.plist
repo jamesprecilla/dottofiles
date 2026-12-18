@@ -7,7 +7,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/james/Documents/dottofiles/navicat-premium-reset-trial/run-scheduled.sh</string>
+        <string>/Users/james/personal/dottofiles/navicat-premium-reset-trial/run-scheduled.sh</string>
     </array>
     <key>StartInterval</key>
     <integer>518400</integer>

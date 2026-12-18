@@ -28,7 +28,13 @@ HOST      = os.environ.get("BLOR_ERRORS_HOST", "0.0.0.0")
 PORT      = int(os.environ.get("BLOR_ERRORS_PORT", "8094"))
 PASSWORD  = os.environ.get("BLOR_ERRORS_PASSWORD", "")
 DATA_DIR  = os.environ.get("DATA_DIR", "/data")
-LOG_GROUP = os.environ.get("LOG_GROUP", "blor-website-log-group")
+# One entry per site: its CloudWatch log group and the path prefix stripped from stack frames.
+APPS      = {
+    "blor":   {"label": "BLOR", "group": os.environ.get("LOG_GROUP", "blor-website-log-group"),
+               "root": "/var/www/html/app/"},
+    "qrcode": {"label": "QRCODENOW", "group": os.environ.get("QR_LOG_GROUP", "qrcodenow-log-group"),
+               "root": "/var/www/html/"},
+}
 REGION    = os.environ.get("AWS_REGION", "eu-central-1")
 SSO_START = os.environ.get("SSO_START_URL", "https://ottimis.awsapps.com/start")
 SSO_ACCT  = os.environ.get("SSO_ACCOUNT_ID", "348705108113")
@@ -37,7 +43,6 @@ LIMIT     = 1000
 RANGES    = {"1h": 1, "24h": 24, "7d": 168, "30d": 720, "90d": 2160}   # retention is 90 days
 QUERY     = ('fields @timestamp, @message | filter level = "error" '
              f'| sort @timestamp desc | limit {LIMIT}')
-APP_ROOT  = "/var/www/html/app/"
 UNSIGNED  = Config(signature_version=botocore.UNSIGNED, region_name=REGION)
 
 class NeedLogin(Exception):
@@ -174,7 +179,8 @@ class Aws:
             return "ok"
 
     def status(self):
-        s = {"mode": self.mode(), "role": SSO_ROLE, "account": SSO_ACCT, "logGroup": LOG_GROUP}
+        s = {"mode": self.mode(), "role": SSO_ROLE, "account": SSO_ACCT,
+             "apps": {k: {"label": a["label"], "logGroup": a["group"]} for k, a in APPS.items()}}
         if not self.static:
             s["connected"] = bool(self.sso.get("refreshToken") or self.sso.get("accessToken"))
             s["since"] = self.sso.get("loggedInAt")
@@ -186,19 +192,19 @@ AWS = Aws()
 
 CACHE, CACHE_TTL = {}, 60
 
-def parse_frames(raw):
+def parse_frames(raw, root):
     try:
         frames = json.loads(raw) if isinstance(raw, str) else (raw or [])
     except ValueError:
         return []
     out = []
     for f in frames if isinstance(frames, list) else []:
-        file = (f.get("file") or "").replace(APP_ROOT, "")
+        file = (f.get("file") or "").replace(root, "")
         fn = (f.get("class", "") + f.get("type", "") + f.get("function", ""))
         out.append({"file": file, "line": f.get("line"), "fn": fn, "vendor": file.startswith("vendor/")})
     return out
 
-def parse_event(ts, message):
+def parse_event(ts, message, root):
     try:
         m = json.loads(message)
     except ValueError:
@@ -208,16 +214,17 @@ def parse_event(ts, message):
     when = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=timezone.utc)
     extra = {k: v for k, v in m.items() if k not in ("level", "code", "note", "stacktrace")}
     return {"ts": int(when.timestamp() * 1000), "note": str(m.get("note") or ""), "code": m.get("code"),
-            "frames": parse_frames(m.get("stacktrace")), "extra": extra}
+            "frames": parse_frames(m.get("stacktrace"), root), "extra": extra}
 
-def fetch(range_key, force=False):
+def fetch(app_key, range_key, force=False):
+    app = APPS.get(app_key) or APPS["blor"]
     hours = RANGES.get(range_key, 168)
-    hit = CACHE.get(range_key)
+    hit = CACHE.get((app_key, range_key))
     if hit and not force and time.time() - hit["fetched"] < CACHE_TTL:
         return hit
     logs = AWS.logs()
     end = int(time.time())
-    qid = logs.start_query(logGroupName=LOG_GROUP, startTime=end - hours * 3600, endTime=end,
+    qid = logs.start_query(logGroupName=app["group"], startTime=end - hours * 3600, endTime=end,
                            queryString=QUERY, limit=LIMIT)["queryId"]
     deadline = time.time() + 90
     while True:
@@ -234,10 +241,10 @@ def fetch(range_key, force=False):
     for row in r["results"]:
         f = {c["field"]: c.get("value", "") for c in row}
         if "@timestamp" in f:
-            items.append(parse_event(f["@timestamp"], f.get("@message", "")))
-    data = {"items": items, "range": range_key, "fetched": time.time(),
+            items.append(parse_event(f["@timestamp"], f.get("@message", ""), app["root"]))
+    data = {"items": items, "app": app_key, "range": range_key, "fetched": time.time(),
             "matched": int(r.get("statistics", {}).get("recordsMatched", len(items))), "limit": LIMIT}
-    CACHE[range_key] = data
+    CACHE[(app_key, range_key)] = data
     return data
 
 # ---------------------------------------------------------------- web
@@ -300,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(AWS.status())
         if path == "/api/errors":
             try:
-                return self.json(fetch(qs.get("range", ["7d"])[0], force="refresh" in qs))
+                return self.json(fetch(qs.get("app", ["blor"])[0], qs.get("range", ["7d"])[0], force="refresh" in qs))
             except NeedLogin:
                 return self.json({"error": "aws login required", "needLogin": True}, 409)
             except Exception as e:

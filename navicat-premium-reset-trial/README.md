@@ -17,13 +17,13 @@ days) in the logged-in user's session. The interval restarts when the agent
 is loaded, including after logging in. A skipped run waits for the next
 interval. Output goes to `~/Library/Logs/navicat-maintenance.log`.
 
-The plist uses James's `/Users/james/Documents/dottofiles` path. Pulling the
+The plist uses James's `/Users/james/personal/dottofiles` path. Pulling the
 repository onto another Mac does not activate the schedule. To install it
 on a Mac where it should run:
 
 ```sh
 mkdir -p ~/Library/LaunchAgents ~/Library/Logs
-ln -s ~/Documents/dottofiles/navicat-premium-reset-trial/com.james.navicat-maintenance.plist ~/Library/LaunchAgents/com.james.navicat-maintenance.plist
+ln -s ~/personal/dottofiles/navicat-premium-reset-trial/com.james.navicat-maintenance.plist ~/Library/LaunchAgents/com.james.navicat-maintenance.plist
 launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.james.navicat-maintenance.plist
 ```
 
