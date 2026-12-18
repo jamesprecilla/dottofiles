@@ -1,5 +1,10 @@
 -- One control per WezTerm window. Native minimization preserves the terminal.
 local controls = {}
+-- AeroSpace parks windows of other workspaces in the bottom-right corner.
+local function parked(w)
+  local f, s = w:frame(), (w:screen() or hs.screen.mainScreen()):fullFrame()
+  return f.x >= s.x + s.w - 10
+end
 local restoring = false
 local function clamp(v, lo, hi) return math.max(lo, math.min(v, hi)) end
 local function place(p, screen, size)
@@ -70,8 +75,8 @@ local function update()
       local b = controls[id] or create(w)
       controls[id] = b
       local small, c = w:isMinimized(), b.canvas
-      if not small and not restoring and not app:isHidden() and w:isVisible() then b.frame = w:frame() end
-      if small or w:isVisible() then
+      if not small and not restoring and not app:isHidden() and w:isVisible() and not parked(w) then b.frame = w:frame() end
+      if small or (w:isVisible() and not parked(w)) then
         local f = (small and b.saved) or w:frame()
         local screen = w:screen() or hs.screen.mainScreen()
         if small ~= b.small then
@@ -102,27 +107,26 @@ local function update()
 end
 update()
 
--- Mouse front button (Karabiner -> hammerspoon://wez-toggle): WezTerm on screen -> hide it
--- (like Cmd+H: instant, no minimize animation); otherwise show it, restore any minimized
--- window and bring WezTerm forward.
--- AeroSpace parks windows of other workspaces in the bottom-right corner.
-local function parked(w)
-  local f, s = w:frame(), (w:screen() or hs.screen.mainScreen()):fullFrame()
-  return f.x >= s.x + s.w - 10
-end
-
+-- Mouse front button (Karabiner -> hammerspoon://wez-toggle): WezTerm on screen -> hide it,
+-- otherwise show it on the active workspace, restore any minimized window and focus it.
+-- Hiding moves the windows to the AeroSpace workspace "wezhidden" (never shown) instead of
+-- Cmd+H: AeroSpace keeps their frame, while after Cmd+H it lays them out as tiles for an
+-- instant (one window = full screen) and macOS may focus another app and switch workspace.
+local AS = "/opt/homebrew/bin/aerospace "
 local function toggleAll()
   local app = hs.application.get("com.github.wez.wezterm")
   if not app then hs.application.launchOrFocusByBundleID("com.github.wez.wezterm") return end
-  -- Hide whenever a WezTerm window is on screen, even if another app has the focus.
   if not app:isHidden() then
+    local shown = {}
     for _,w in ipairs(app:allWindows()) do
-      if w:isStandard() and not w:isMinimized() and w:isVisible() and not parked(w) then app:hide() return end
+      if w:isStandard() and not w:isMinimized() and w:isVisible() and not parked(w) then shown[#shown+1] = w end
+    end
+    if #shown > 0 then
+      for _,w in ipairs(shown) do hs.execute(AS .. "move-node-to-workspace --window-id " .. w:id() .. " wezhidden") end
+      return
     end
   end
   app:unhide()
-  -- While hidden it did not follow the AeroSpace workspace (aerospace.toml): bring it here.
-  local AS = "/opt/homebrew/bin/aerospace "
   local ws = (hs.execute(AS .. "list-workspaces --focused") or ""):gsub("%s+$", "")
   if ws ~= "" then
     for _,w in ipairs(app:allWindows()) do
@@ -170,7 +174,8 @@ end)
 -- (one window = full screen). Remember each frame on hide, put it back on unhide.
 local function restoreFrames()
   for _,b in pairs(controls) do
-    if b.beforeHide and not b.window:isMinimized() then b.window:setFrame(b.beforeHide, 0) end
+    local w = b.beforeHide and not b.window:isMinimized() and b.window
+    if w and w:frame() ~= b.beforeHide then w:setFrame(b.beforeHide, 0) end
   end
 end
 local appWatcher = hs.application.watcher.new(function(_, event, app)
@@ -178,10 +183,35 @@ local appWatcher = hs.application.watcher.new(function(_, event, app)
   if event == hs.application.watcher.hidden then
     for _,b in pairs(controls) do b.beforeHide = b.frame end
   elseif event == hs.application.watcher.unhidden then
+    -- Right away and then every 20 ms, so AeroSpace's resize barely shows.
     restoring = true
-    hs.timer.doAfter(.2, restoreFrames)
-    hs.timer.doAfter(.7, function() restoreFrames(); restoring = false end)
+    restoreFrames()
+    local n = 0
+    local t
+    t = hs.timer.doEvery(.02, function()
+      restoreFrames()
+      n = n + 1
+      if n >= 35 then t:stop(); restoring = false end
+    end)
   end
 end):start()
 
-return {timer=hs.timer.doEvery(.15,update),controls=controls,toggleAll=toggleAll,appWatcher=appWatcher}
+-- Redraw on WezTerm window events instead of polling it every 0.15 s: each poll is a blocking
+-- accessibility call on the thread that also runs the hotkeys, so a busy WezTerm made the
+-- launcher (Cmd+Space) lag. A slow timer catches anything the events miss.
+local pending = false
+local function soon()
+  if pending then return end
+  pending = true
+  hs.timer.doAfter(.03, function() pending = false; update() end)
+end
+local wf = hs.window.filter.new(false):setAppFilter("WezTerm", {})
+wf:subscribe({
+  hs.window.filter.windowCreated, hs.window.filter.windowDestroyed,
+  hs.window.filter.windowMoved, hs.window.filter.windowMinimized,
+  hs.window.filter.windowUnminimized, hs.window.filter.windowHidden,
+  hs.window.filter.windowUnhidden, hs.window.filter.windowVisible,
+  hs.window.filter.windowNotVisible, hs.window.filter.windowFocused,
+}, soon)
+
+return {timer=hs.timer.doEvery(3,update),filter=wf,controls=controls,toggleAll=toggleAll,appWatcher=appWatcher}

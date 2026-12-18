@@ -47,7 +47,8 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 lsappinfo info -only hidden -app com.github.wez.wezterm | grep -q '=true' ||
 aerospace list-windows --monitor all --app-bundle-id com.github.wez.wezterm --format '%{window-id} %{workspace}' |
 while read -r id workspace; do
-    if [[ "$workspace" != "$AEROSPACE_FOCUSED_WORKSPACE" ]]; then
+    # "wezhidden": hidden by the mouse button (hammerspoon/wez-bubble.lua), stays there.
+    if [[ "$workspace" != "$AEROSPACE_FOCUSED_WORKSPACE" && "$workspace" != wezhidden ]]; then
         aerospace move-node-to-workspace --window-id "$id" "$AEROSPACE_FOCUSED_WORKSPACE"
     fi
 done
