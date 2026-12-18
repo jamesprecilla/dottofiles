@@ -121,6 +121,14 @@ local function toggleAll()
     end
   end
   app:unhide()
+  -- While hidden it did not follow the AeroSpace workspace (aerospace.toml): bring it here.
+  local AS = "/opt/homebrew/bin/aerospace "
+  local ws = (hs.execute(AS .. "list-workspaces --focused") or ""):gsub("%s+$", "")
+  if ws ~= "" then
+    for _,w in ipairs(app:allWindows()) do
+      if w:isStandard() then hs.execute(AS .. "move-node-to-workspace --window-id " .. w:id() .. " " .. ws) end
+    end
+  end
   local first
   for _,w in ipairs(app:allWindows()) do
     if w:isStandard() then

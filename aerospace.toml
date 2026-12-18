@@ -42,6 +42,9 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 exec-on-workspace-change = ['/bin/bash', '-c', '''
 /usr/bin/notifyutil -p com.james.whitewindow.workspace-changed
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Not while WezTerm is hidden: moved into an empty workspace it gets the focus and unhides.
+# The mouse button (hammerspoon/wez-bubble.lua) brings it to the active workspace when shown.
+lsappinfo info -only hidden -app com.github.wez.wezterm | grep -q '=true' ||
 aerospace list-windows --monitor all --app-bundle-id com.github.wez.wezterm --format '%{window-id} %{workspace}' |
 while read -r id workspace; do
     if [[ "$workspace" != "$AEROSPACE_FOCUSED_WORKSPACE" ]]; then
