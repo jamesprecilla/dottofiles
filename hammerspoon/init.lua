@@ -216,3 +216,4 @@ Launcher = { run = function(name) for _, a in ipairs(ACTIONS) do if a[1] == name
 end }
 
 WezBubble = dofile(os.getenv("HOME") .. "/personal/dottofiles/hammerspoon/wez-bubble.lua")
+AeroUnstick = dofile(here .. "aerospace-unstick.lua")

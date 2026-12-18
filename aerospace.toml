@@ -48,6 +48,10 @@ while read -r id workspace; do
         aerospace move-node-to-workspace --window-id "$id" "$AEROSPACE_FOCUSED_WORKSPACE"
     fi
 done
+# Sometimes a floating window of the new workspace stays parked in the hidden corner:
+# Hammerspoon (hammerspoon/aerospace-unstick.lua) puts it back on screen.
+ids=$(aerospace list-windows --workspace "$AEROSPACE_FOCUSED_WORKSPACE" --format '%{window-id}' | paste -sd, -)
+[[ -n "$ids" ]] && open -g "hammerspoon://aerospace-unstick?ids=$ids"
 ''']
 
 # You can effectively turn off macOS "Hide application" (cmd-h) feature by toggling this flag
