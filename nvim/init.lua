@@ -173,6 +173,19 @@ if vim.uv.fs_stat(lazypath) then
       end,
     },
     {
+      "nvim-tree/nvim-tree.lua",
+      dependencies = { "nvim-tree/nvim-web-devicons" },
+      config = function()
+        require("nvim-tree").setup({
+          view = { width = 35 },
+          update_focused_file = { enable = true },
+          -- Show git-ignored files (e.g. .env) too
+          filters = { git_ignored = false },
+        })
+        vim.keymap.set("n", "<leader>t", "<cmd>NvimTreeToggle<CR>", { desc = "Toggle file tree" })
+      end,
+    },
+    {
       "nvim-telescope/telescope.nvim",
       branch = "0.1.x",
       dependencies = {

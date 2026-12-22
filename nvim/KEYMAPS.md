@@ -11,6 +11,12 @@ Leader key: `Space`
 - `<leader>fr` : search recent files
 - `<leader>/` : fuzzy search inside the current buffer
 
+## File tree
+
+- `<leader>t` : show / hide the file tree (nvim-tree)
+- `Enter` : open the file, or open / close the folder
+- `g?` : show all the tree's keys
+
 ## Git
 
 - `<leader>gc` : search Git commits for the current repository
