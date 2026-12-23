@@ -261,21 +261,7 @@ wb.save(sys.argv[2])' "$file" "$xlsx" && vd -- "$xlsx"
 
 # Pre-push checklist, then git push
 gps() {
-    read "response1?Have you removed all the console.logs() and the var_dumps()? (y/n): "
-    case $response1 in
-        [Yy]*) ;;
-        [Nn]*) echo "Push cancelled."; return 1 ;;
-        *) echo "Invalid response. Push cancelled."; return 1 ;;
-    esac
-
-    read "response2?Are you using the right endpoint? (y/n): "
-    case $response2 in
-        [Yy]*) ;;
-        [Nn]*) echo "Push cancelled."; return 1 ;;
-        *) echo "Invalid response. Push cancelled."; return 1 ;;
-    esac
-
-    echo "✓ Checklist completed. Pushing to remote..."
+    echo "Just pushing broski 67"
     git push
 }
 
