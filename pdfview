@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Full-window PDF viewer with zoom/pan for WezTerm, used by the `op` function in zshrc.
+
+Pages are rendered by pdftoppm and drawn with the kitty graphics protocol: zoom and pan
+only move the visible source rectangle. Needs `config.enable_kitty_graphics = true`.
+Falls back to tdf in other terminals or if the PDF can't be read.
+
+WezTerm never passes Cmd to programs, so wezterm.lua turns Cmd+wheel into the escape codes
+of Ctrl+wheel / Option+wheel for the panes where the `pdfview` user variable is set.
+
+Wheel: up/down (next/previous page at the edge). Cmd+wheel: zoom. Cmd+Option+wheel: left/right.
+Keys: r/f zoom, j/; left/right, k/l down/up, arrows or space/b change page,
+<number>g go to page, 0 reset, q/Esc quit.
+"""
+import base64, fcntl, os, re, select, shutil, struct, subprocess, sys, tempfile, termios, time, tty
+from concurrent.futures import ThreadPoolExecutor
+
+PAGE_PIXELS = 4000  # longest side of a rendered page
+KEY_ZOOM, WHEEL_ZOOM = 1.25, 1.1
+KEY_PAN, WHEEL_PAN = 0.15, 0.06  # fraction of the visible area
+MAX_ZOOM = 12.0
+PAGE_TURN_DELAY = 0.3  # seconds between page turns made with the wheel
+IMAGE_ID = 70310
+TOKEN = re.compile(r"\x1b\[<(\d+);\d+;\d+[Mm]|\x1b\[([A-D])|(\x1b)|(.)", re.S)
+
+
+def term_size():
+    rows, cols, xpx, ypx = struct.unpack("HHHH", fcntl.ioctl(sys.stdout.fileno(), termios.TIOCGWINSZ, b"\0" * 8))
+    return cols, rows, (xpx or cols * 10), (ypx or rows * 20)
+
+
+def write(text):
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
+def kitty_supported(fd):
+    """Kitty graphics query followed by DA1, which every terminal answers."""
+    write("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c")
+    resp = b""
+    while b"\x1b[?" not in resp or not resp.endswith(b"c"):
+        if not select.select([fd], [], [], 1.0)[0]:
+            break
+        resp += os.read(fd, 1024)
+    return b"_Gi=31;OK" in resp
+
+
+def page_count(src):
+    out = subprocess.run(["pdfinfo", src], capture_output=True).stdout.decode(errors="ignore")
+    found = re.search(r"^Pages:\s+(\d+)", out, re.M)
+    return int(found.group(1)) if found else 0
+
+
+class Pages:
+    """Renders pages to raw RGB files, keeping the neighbours of the current one ready."""
+
+    def __init__(self, src, count, folder):
+        self.src, self.count, self.folder = src, count, folder
+        self.pool = ThreadPoolExecutor(3)
+        self.jobs = {}
+
+    def _render(self, n):
+        ppm = subprocess.run(["pdftoppm", "-scale-to", str(PAGE_PIXELS), "-f", str(n), "-l", str(n), self.src],
+                             capture_output=True, check=True).stdout
+        _, size, _, pixels = ppm.split(b"\n", 3)
+        path = os.path.join(self.folder, f"{n}.rgb")
+        with open(path, "wb") as out:
+            out.write(pixels)
+        w, h = map(int, size.split())
+        return path, w, h
+
+    def get(self, n):
+        for p in (n, n + 1, n - 1):
+            if 1 <= p <= self.count and p not in self.jobs:
+                self.jobs[p] = self.pool.submit(self._render, p)
+        page = self.jobs[n].result()
+        for p in [p for p, job in self.jobs.items() if abs(p - n) > 3 and job.done()]:
+            job = self.jobs.pop(p)
+            if not job.exception():
+                os.unlink(job.result()[0])
+        return page
+
+
+class View:
+    def __init__(self, pages, name):
+        self.pages, self.name = pages, name
+        self.page, self.zoom, self.fx, self.fy = 1, 1.0, 0.5, 0.5  # fx, fy: center, as page fractions
+        self.shown = self.rect = None
+        self.uploaded = set()  # pages WezTerm already holds
+        self.number = ""
+        self.last_turn = 0.0
+        self.load()
+
+    def load(self):
+        _, self.w, self.h = self.pages.get(self.page)
+
+    def upload(self, n):
+        """Escape code that hands page n to WezTerm; decoding it takes about half a second."""
+        if n in self.uploaded:
+            return ""
+        path, w, h = self.pages.get(n) if n == self.page else self.pages.jobs[n].result()
+        self.uploaded.add(n)
+        name = base64.b64encode(path.encode()).decode()
+        return f"\x1b_Ga=t,t=f,f=24,s={w},v={h},i={IMAGE_ID + n},q=2;{name}\x1b\\"
+
+    def idle(self):
+        """Hand over the next/previous page in advance, so turning the page is immediate."""
+        for n in [n for n in self.uploaded if abs(n - self.page) > 1]:
+            self.uploaded.discard(n)
+            write(f"\x1b_Ga=d,d=I,i={IMAGE_ID + n},q=2\x1b\\")
+        for n in (self.page + 1, self.page - 1):
+            job = self.pages.jobs.get(n)
+            if n not in self.uploaded and job and job.done() and not job.exception():
+                write(self.upload(n))
+                return
+
+    def crop(self):
+        """Visible source rectangle, and its size on screen."""
+        cols, rows, tw, th = term_size()
+        scale = min(tw / self.w, th / self.h) * self.zoom
+        cw, ch = min(self.w, tw / scale), min(self.h, th / scale)
+        x = min(max(self.fx * self.w, cw / 2), self.w - cw / 2) - cw / 2
+        y = min(max(self.fy * self.h, ch / 2), self.h - ch / 2) - ch / 2
+        self.fx, self.fy = (x + cw / 2) / self.w, (y + ch / 2) / self.h
+        wc = max(1, min(cols, round(cw * scale * cols / tw)))
+        hc = max(1, min(rows, round(ch * scale * rows / th)))
+        return x, y, cw, ch, wc, hc, cols, rows
+
+    def render(self):
+        x, y, cw, ch, wc, hc, cols, rows = self.crop()
+        col, row = (cols - wc) // 2, (rows - hc) // 2
+        out = ["\x1b[?2026h"]
+        if (col, row, wc, hc) != self.rect:
+            out.append("\x1b[2J")
+            self.rect = (col, row, wc, hc)
+        image = IMAGE_ID + self.page
+        out.append(self.upload(self.page))
+        if self.shown not in (None, image):
+            out.append(f"\x1b_Ga=d,d=i,i={self.shown},q=2\x1b\\")  # hide it, keep its data
+        self.shown = image
+        out.append(f"\x1b[{row + 1};{col + 1}H\x1b_Ga=p,i={image},p=1,x={int(x)},y={int(y)},"
+                   f"w={max(1, int(cw))},h={max(1, int(ch))},c={wc},r={hc},C=1,q=2\x1b\\")
+        goto = f" -> {self.number}" if self.number else ""
+        out.append(f"\x1b]2;{self.page}/{self.pages.count}{goto} {self.name}\x1b\\\x1b[?2026l")
+        write("".join(out))
+
+    def go(self, page, fy=0.0):
+        page = min(max(page, 1), self.pages.count)
+        if page != self.page:
+            self.page, self.fy = page, fy
+            self.load()
+
+    def scale(self, factor):
+        self.zoom = min(max(self.zoom * factor, 1.0), MAX_ZOOM)
+
+    def pan(self, dx, dy):
+        _, _, cw, ch, *_ = self.crop()
+        self.fx += dx * cw / self.w
+        self.fy += dy * ch / self.h
+        self.crop()  # clamp
+
+    def wheel(self, code):
+        if code & ~28 not in (64, 65):  # 4 shift, 8 option, 16 ctrl
+            return
+        step = 1 if code & 1 else -1
+        if code & 16:
+            self.scale(WHEEL_ZOOM ** -step)
+        elif code & 12:
+            self.pan(step * WHEEL_PAN, 0)
+        else:
+            before = self.fy
+            self.pan(0, step * WHEEL_PAN)
+            now = time.monotonic()
+            if abs(self.fy - before) > 1e-6:
+                self.last_turn = now  # reaching the edge must not turn the page at once
+            elif now - self.last_turn > PAGE_TURN_DELAY:
+                self.last_turn = now
+                self.go(self.page + step, 0.0 if step > 0 else 1.0)
+
+    def key(self, k):
+        if k.isascii() and k.isdigit() and (self.number or k != "0"):
+            self.number += k
+            return
+        number, self.number = self.number, ""
+        if k in "g\r\n" and number:
+            self.go(int(number))
+        elif k == "0":
+            self.zoom, self.fx, self.fy = 1.0, 0.5, 0.5
+        elif k in "rf":
+            self.scale(KEY_ZOOM if k == "r" else 1 / KEY_ZOOM)
+        elif k in "j;":
+            self.pan(KEY_PAN if k == ";" else -KEY_PAN, 0)
+        elif k in "kl":
+            self.pan(0, KEY_PAN if k == "k" else -KEY_PAN)
+        elif k in " b":
+            self.go(self.page + (1 if k == " " else -1))
+
+
+def run(view, fd):
+    size = term_size()
+    view.render()
+    pending = ""
+    while True:
+        if not select.select([fd], [], [], 0.3)[0]:
+            if pending == "\x1b":
+                return
+            pending = ""
+            if term_size() != size:  # window resized
+                size = term_size()
+                view.render()
+            view.idle()
+            continue
+        # Drain queued input and redraw once
+        text = pending + os.read(fd, 4096).decode(errors="ignore")
+        cut = re.search(r"\x1b(\[(<[\d;]*)?)?$", text)  # sequence split between two reads
+        pending = cut.group(0) if cut else ""
+        for code, arrow, esc, k in TOKEN.findall(text[:len(text) - len(pending)]):
+            if code:
+                view.wheel(int(code))
+            elif arrow:
+                view.go(view.page + (1 if arrow in "BC" else -1))
+            elif esc or k == "q":
+                return
+            else:
+                view.key(k)
+        view.render()
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: pdfview <file.pdf>")
+    src = os.path.abspath(sys.argv[1])
+    fallback = ["tdf", "-f", "-m", "1", "--", src]
+    count = page_count(src) if shutil.which("pdftoppm") and shutil.which("pdfinfo") else 0
+    if not count or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        os.execvp("tdf", fallback)
+
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    view = pages = None
+    supported = False
+    with tempfile.TemporaryDirectory(prefix="pdfview-") as folder:
+        try:
+            tty.setcbreak(fd)
+            supported = kitty_supported(fd)
+            if supported:
+                # MQ== is base64 for "1"
+                write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b]1337;SetUserVar=pdfview=MQ==\x07")
+                pages = Pages(src, count, folder)
+                view = View(pages, os.path.basename(src))
+                run(view, fd)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            if supported:
+                if pages:
+                    pages.pool.shutdown(cancel_futures=True)
+                for n in view.uploaded if view else ():
+                    write(f"\x1b_Ga=d,d=I,i={IMAGE_ID + n},q=2\x1b\\")
+                write("\x1b]1337;SetUserVar=pdfview=\x07\x1b[?1006l\x1b[?1000l\x1b[2J\x1b[?25h\x1b[?1049l\x1b]2;\x1b\\")
+            termios.tcsetattr(fd, termios.TCSAFLUSH, old)
+    if not supported:
+        os.execvp("tdf", fallback)
+
+
+if __name__ == "__main__":
+    main()

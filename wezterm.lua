@@ -88,6 +88,28 @@ config.keys = {
   { key = "x", mods = "CMD|SHIFT", action = wezterm.action.ScrollToBottom },
 }
 
+-- Cmd+wheel zooms and Cmd+Option+wheel moves left/right in ./pdfview. Programs never see Cmd,
+-- so send the codes of Ctrl+wheel / Option+wheel, only to panes where pdfview is running.
+local function pdfview_wheel(button, mods, code)
+  return {
+    event = { Down = { streak = 1, button = button } },
+    mods = mods,
+    mouse_reporting = true,
+    action = wezterm.action_callback(function(_, pane)
+      if pane:get_user_vars().pdfview == "1" then
+        pane:send_text(string.format("\x1b[<%d;1;1M", code))
+      end
+    end),
+  }
+end
+
+config.mouse_bindings = {
+  pdfview_wheel({ WheelUp = 1 }, "CMD", 80),
+  pdfview_wheel({ WheelDown = 1 }, "CMD", 81),
+  pdfview_wheel({ WheelUp = 1 }, "CMD|ALT", 72),
+  pdfview_wheel({ WheelDown = 1 }, "CMD|ALT", 73),
+}
+
 config.window_padding = {
   left = 10,
   right = 10,

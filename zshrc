@@ -226,7 +226,7 @@ op() {
 
     extension="${file##*.}"
     case "${extension:l}" in
-      pdf) tdf -f -m 1 -- "$file" || return ;;
+      pdf) "$HOME/personal/dottofiles/pdfview" "$file" || return ;;
       md) mdr "$file" || return ;;
       html|htm) open -a "Google Chrome" "$file" || return ;;
       png|svg|webp|jpg|jpeg) chafa -- "$file" || return ;;
