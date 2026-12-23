@@ -14,6 +14,9 @@ vim.opt.ignorecase = true
 vim.opt.smartcase = true
 -- Esc clears the search highlight
 vim.keymap.set("n", "<Esc>", "<cmd>nohlsearch<CR>")
+vim.keymap.set("n", "<leader>cp", function()
+  vim.fn.setreg("+", vim.fn.expand("%:p"))
+end, { desc = "Copia percorso file" })
 
 -- Yanks (y) also go to the system clipboard; deletes (d/x/c) stay in nvim's registers
 vim.api.nvim_create_autocmd("TextYankPost", {
