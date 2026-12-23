@@ -38,18 +38,15 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 
 # Tell WhiteWindow (keyboard mouse tool) a workspace switch happened, so it
 # closes Movement Mode: AeroSpace workspaces are not macOS Spaces.
-# Keep floating WezTerm windows on the active workspace.
+# Hide WezTerm on every workspace switch: its windows go to "wezhidden" (never shown);
+# the mouse front button (hammerspoon/wez-bubble.lua) brings them to the active workspace.
 exec-on-workspace-change = ['/bin/bash', '-c', '''
 /usr/bin/notifyutil -p com.james.whitewindow.workspace-changed
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-# Not while WezTerm is hidden: moved into an empty workspace it gets the focus and unhides.
-# The mouse button (hammerspoon/wez-bubble.lua) brings it to the active workspace when shown.
-lsappinfo info -only hidden -app com.github.wez.wezterm | grep -q '=true' ||
 aerospace list-windows --monitor all --app-bundle-id com.github.wez.wezterm --format '%{window-id} %{workspace}' |
 while read -r id workspace; do
-    # "wezhidden": hidden by the mouse button (hammerspoon/wez-bubble.lua), stays there.
-    if [[ "$workspace" != "$AEROSPACE_FOCUSED_WORKSPACE" && "$workspace" != wezhidden ]]; then
-        aerospace move-node-to-workspace --window-id "$id" "$AEROSPACE_FOCUSED_WORKSPACE"
+    if [[ "$workspace" != wezhidden ]]; then
+        aerospace move-node-to-workspace --window-id "$id" wezhidden
     fi
 done
 # Sometimes a floating window of the new workspace stays parked in the hidden corner:
@@ -319,4 +316,5 @@ on-mode-changed = []
 
 # Every other window floats too (callbacks stop at the first match, so this catch-all must stay last).
 [[on-window-detected]]
+    if.app-name-regex-substring = '.*'
     run = 'layout floating'

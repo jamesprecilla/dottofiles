@@ -38,6 +38,17 @@ wezterm.on("format-tab-title", function(tab)
   end
 end)
 
+-- macOS window title without Claude Code's spinner (◐◑◒◓, ✳, braille dots):
+-- it changed the title ~2x/s and made AeroSpace re-layout every window non-stop (high CPU).
+wezterm.on("format-window-title", function(tab, pane, tabs)
+  local title = pane.title:gsub("^[^%w%[%(~/]+%s*", "")
+  local index = ""
+  if #tabs > 1 then
+    index = string.format("[%d/%d] ", tab.tab_index + 1, #tabs)
+  end
+  return index .. title
+end)
+
 config.font = wezterm.font("JetBrainsMono Nerd Font Mono")
 config.font_size = 20
 config.enable_tab_bar = true

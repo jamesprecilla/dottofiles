@@ -1,9 +1,10 @@
 -- One control per WezTerm window. Native minimization preserves the terminal.
 local controls = {}
--- AeroSpace parks windows of other workspaces in the bottom-right corner.
+-- AeroSpace parks windows of other workspaces in the bottom-right corner. How much stays
+-- visible depends on the display: 40 px on the MacBook's own screen.
 local function parked(w)
   local f, s = w:frame(), (w:screen() or hs.screen.mainScreen()):fullFrame()
-  return f.x >= s.x + s.w - 10
+  return f.x >= s.x + s.w - 50 and f.y >= s.y + s.h - 80
 end
 local restoring = false
 local function clamp(v, lo, hi) return math.max(lo, math.min(v, hi)) end
@@ -116,6 +117,13 @@ local AS = "/opt/homebrew/bin/aerospace "
 local function toggleAll()
   local app = hs.application.get("com.github.wez.wezterm")
   if not app then hs.application.launchOrFocusByBundleID("com.github.wez.wezterm") return end
+  -- "wezhidden" itself can end up on screen (WezTerm focused while hidden, monitor unplugged):
+  -- moving WezTerm there would do nothing, so leave that workspace instead.
+  local focused = (hs.execute(AS .. "list-workspaces --focused") or ""):gsub("%s+$", "")
+  if focused == "wezhidden" then
+    hs.execute(AS .. "workspace-back-and-forth || " .. AS .. "workspace 1")
+    return
+  end
   if not app:isHidden() then
     local shown = {}
     for _,w in ipairs(app:allWindows()) do

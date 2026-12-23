@@ -1,5 +1,8 @@
 require("hs.ipc")
 require("hs.http")
+-- Cap how long a busy app (e.g. WezTerm under heavy output) can freeze Hammerspoon on an
+-- accessibility call: wez-bubble polls WezTerm every 0.15 s on the same thread as the hotkeys.
+hs.window.timeout(0.5)
 -- Launcher: Cmd+Space (Spotlight hotkey 64 disabled via defaults com.apple.symbolichotkeys) or Alt+Space opens a search bar.
 --   * every Spotlight alias app in /Applications (hb, unm, opm, ...) is listed automatically
 --   * the apps in APPS below, under a short name
@@ -175,7 +178,8 @@ local chooser = hs.chooser.new(function(choice)
       hs.alert.show(((out ~= "" and out) or err or ""):gsub("%s+$", ""))
     end, { choice.arg }):start()
   elseif choice.url then
-    hs.urlevent.openURL(choice.url)
+    -- /usr/bin/open, not hs.urlevent.openURL: that one rejects URLs without "://" (x-apple.systempreferences:...)
+    hs.task.new("/usr/bin/open", nil, { choice.url }):start()
   else
     hs.task.new("/usr/bin/open", nil, { choice.path }):start()
   end
@@ -217,3 +221,4 @@ end }
 
 WezBubble = dofile(os.getenv("HOME") .. "/personal/dottofiles/hammerspoon/wez-bubble.lua")
 AeroUnstick = dofile(here .. "aerospace-unstick.lua")
+AeroMonitors = dofile(here .. "aerospace-monitors.lua")

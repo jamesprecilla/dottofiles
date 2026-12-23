@@ -8,7 +8,8 @@ local function unstick(ids)
     local w = hs.window.get(tonumber(id))
     if w and w:isStandard() and not w:isMinimized() then
       local f, s = w:frame(), (w:screen() or hs.screen.mainScreen()):fullFrame()
-      if f.x >= s.x + s.w - 10 and f.y >= s.y + s.h - 50 then
+      -- Up to 40 px stay visible on the MacBook's own screen.
+      if f.x >= s.x + s.w - 50 and f.y >= s.y + s.h - 80 then
         local vf = (w:screen() or hs.screen.mainScreen()):frame()
         local width, height = math.min(f.w, vf.w), math.min(f.h, vf.h)
         w:setFrame({x = vf.x + (vf.w - width) / 2, y = vf.y + (vf.h - height) / 2, w = width, h = height}, 0)
