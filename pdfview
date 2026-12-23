@@ -21,7 +21,7 @@ KEY_ZOOM, WHEEL_ZOOM = 1.25, 1.1
 KEY_PAN, WHEEL_PAN = 0.15, 0.06  # fraction of the visible area
 MAX_ZOOM = 12.0
 PAGE_TURN_DELAY = 0.2  # seconds between page turns made with the wheel
-FRAME = 1 / 60  # shortest time between two frames
+FRAME = 0.012  # shortest seconds between two frames; a little under 1/60 so the screen always has a new one
 IMAGE_ID = 70310
 TOKEN = re.compile(r"\x1b\[<(\d+);(-?\d+);(-?\d+)([Mm])|\x1b\[([A-D])|\x1b\[(0n)|(\x1b)|(.)", re.S)
 
