@@ -16,11 +16,11 @@ Keys: r/f zoom, j/; left/right, k/l down/up, arrows or space/b change page,
 import base64, fcntl, os, re, select, shutil, struct, subprocess, sys, tempfile, termios, time, tty
 from concurrent.futures import ThreadPoolExecutor
 
-PAGE_PIXELS = 4000  # longest side of a rendered page
+SHARP = 2  # a zoomed page is redrawn this many times bigger than the screen height
 KEY_ZOOM, WHEEL_ZOOM = 1.25, 1.1
 KEY_PAN, WHEEL_PAN = 0.15, 0.06  # fraction of the visible area
 MAX_ZOOM = 12.0
-PAGE_TURN_DELAY = 0.3  # seconds between page turns made with the wheel
+PAGE_TURN_DELAY = 0.2  # seconds between page turns made with the wheel
 IMAGE_ID = 70310
 TOKEN = re.compile(r"\x1b\[<(\d+);(-?\d+);(-?\d+)([Mm])|\x1b\[([A-D])|(\x1b)|(.)", re.S)
 
@@ -53,33 +53,49 @@ def page_count(src):
 
 
 class Pages:
-    """Renders pages to raw RGB files, keeping the neighbours of the current one ready."""
+    """Renders pages to raw RGBA files in the background. A job is (page, level): level 0 is as
+    tall as the screen, quick to hand to WezTerm; level 1 is the sharp one for zooming."""
 
-    def __init__(self, src, count, folder):
-        self.src, self.count, self.folder = src, count, folder
+    def __init__(self, src, count, folder, height):
+        self.src, self.count, self.folder, self.height = src, count, folder, height
         self.pool = ThreadPoolExecutor(3)
         self.jobs = {}
 
-    def _render(self, n):
-        ppm = subprocess.run(["pdftoppm", "-scale-to", str(PAGE_PIXELS), "-f", str(n), "-l", str(n), self.src],
-                             capture_output=True, check=True).stdout
-        _, size, _, pixels = ppm.split(b"\n", 3)
-        path = os.path.join(self.folder, f"{n}.rgb")
-        with open(path, "wb") as out:
-            out.write(pixels)
+    def _render(self, n, level):
+        height = self.height * (SHARP if level else 1)
+        ppm = subprocess.run(["pdftoppm", "-scale-to-x", "-1", "-scale-to-y", str(height),
+                              "-f", str(n), "-l", str(n), self.src], capture_output=True, check=True).stdout
+        _, size, _, rgb = ppm.split(b"\n", 3)
         w, h = map(int, size.split())
+        rgba = bytearray(b"\xff") * (w * h * 4)  # WezTerm loads RGBA faster than RGB
+        for i in range(3):
+            rgba[i::4] = rgb[i::3]
+        path = os.path.join(self.folder, f"{n}-{level}.rgba")
+        with open(path, "wb") as out:
+            out.write(rgba)
         return path, w, h
 
-    def get(self, n):
-        for p in (n, n + 1, n - 1):
-            if 1 <= p <= self.count and p not in self.jobs:
-                self.jobs[p] = self.pool.submit(self._render, p)
-        page = self.jobs[n].result()
-        for p in [p for p, job in self.jobs.items() if abs(p - n) > 3 and job.done()]:
-            job = self.jobs.pop(p)
-            if not job.exception():
-                os.unlink(job.result()[0])
-        return page
+    def start(self, n, level=0):
+        if 1 <= n <= self.count and (n, level) not in self.jobs:
+            self.jobs[n, level] = self.pool.submit(self._render, n, level)
+
+    def ready(self, n, level):
+        job = self.jobs.get((n, level))
+        return bool(job and job.done() and not job.exception())
+
+    def get(self, n, level=0):
+        self.start(n, level)
+        return self.jobs[n, level].result()
+
+    def around(self, page):
+        """Render the neighbours of a page and forget the far ones."""
+        for n in (page, page + 1, page - 1, page + 2, page - 2):
+            self.start(n)
+        for key, job in list(self.jobs.items()):
+            if abs(key[0] - page) > 3 and (job.cancel() or job.done()):
+                del self.jobs[key]
+                if not job.cancelled() and not job.exception():
+                    os.unlink(job.result()[0])
 
 
 class View:
@@ -87,34 +103,53 @@ class View:
         self.pages, self.name = pages, name
         self.page, self.zoom, self.fx, self.fy = 1, 1.0, 0.5, 0.5  # fx, fy: center, as page fractions
         self.shown = self.rect = None
-        self.uploaded = set()  # pages WezTerm already holds
+        self.uploaded = set()  # (page, level) WezTerm already holds
         self.number = ""
         self.last_turn = 0.0
         self.grab = None  # last mouse position while dragging with the right button
         self.load()
 
     def load(self):
-        _, self.w, self.h = self.pages.get(self.page)
+        self.pages.around(self.page)
+        self.use(1 if self.zoom > 1 and (self.page, 1) in self.uploaded else 0)
 
-    def upload(self, n):
-        """Escape code that hands page n to WezTerm; decoding it takes about half a second."""
-        if n in self.uploaded:
+    def use(self, level):
+        self.level = level
+        _, self.w, self.h = self.pages.get(self.page, level)
+
+    @staticmethod
+    def image_id(key):
+        return IMAGE_ID + key[0] * 2 + key[1]
+
+    def upload(self, key):
+        """Escape code that hands a page to WezTerm, which is busy for a moment while loading it."""
+        if key in self.uploaded:
             return ""
-        path, w, h = self.pages.get(n) if n == self.page else self.pages.jobs[n].result()
-        self.uploaded.add(n)
+        path, w, h = self.pages.get(*key)
+        self.uploaded.add(key)
         name = base64.b64encode(path.encode()).decode()
-        return f"\x1b_Ga=t,t=f,f=24,s={w},v={h},i={IMAGE_ID + n},q=2;{name}\x1b\\"
+        return f"\x1b_Ga=t,t=f,f=32,s={w},v={h},i={self.image_id(key)},q=2;{name}\x1b\\"
 
     def idle(self):
-        """Hand over the next/previous page in advance, so turning the page is immediate."""
-        for n in [n for n in self.uploaded if abs(n - self.page) > 1]:
-            self.uploaded.discard(n)
-            write(f"\x1b_Ga=d,d=I,i={IMAGE_ID + n},q=2\x1b\\")
-        for n in (self.page + 1, self.page - 1):
-            job = self.pages.jobs.get(n)
-            if n not in self.uploaded and job and job.done() and not job.exception():
-                write(self.upload(n))
-                return
+        """One step of background work, when no input is waiting. True if there is more to do."""
+        for key in [k for k in self.uploaded if abs(k[0] - self.page) > (0 if k[1] else 2)]:
+            self.uploaded.discard(key)
+            write(f"\x1b_Ga=d,d=I,i={self.image_id(key)},q=2\x1b\\")
+        waiting = False
+        for n in (self.page + 1, self.page - 1, self.page + 2, self.page - 2):
+            if 1 <= n <= self.pages.count and (n, 0) not in self.uploaded:
+                if self.pages.ready(n, 0):
+                    write(self.upload((n, 0)))
+                    return True
+                waiting = waiting or not self.pages.jobs[n, 0].done()
+        if self.zoom > 1 and self.level == 0:  # swap in the sharp version
+            self.pages.start(self.page, 1)
+            if self.pages.ready(self.page, 1):
+                self.use(1)
+                self.render()
+            else:
+                waiting = waiting or not self.pages.jobs[self.page, 1].done()
+        return waiting
 
     def crop(self):
         """Visible source rectangle, and its size on screen."""
@@ -135,8 +170,9 @@ class View:
         if (col, row, wc, hc) != self.rect:
             out.append("\x1b[2J")
             self.rect = (col, row, wc, hc)
-        image = IMAGE_ID + self.page
-        out.append(self.upload(self.page))
+        key = (self.page, self.level)
+        image = self.image_id(key)
+        out.append(self.upload(key))
         if self.shown not in (None, image):
             out.append(f"\x1b_Ga=d,d=i,i={self.shown},q=2\x1b\\")  # hide it, keep its data
         self.shown = image
@@ -214,15 +250,16 @@ def run(view, fd):
     size = term_size()
     view.render()
     pending = ""
+    busy = True
     while True:
-        if not select.select([fd], [], [], 0.3)[0]:
+        if not select.select([fd], [], [], 0.08 if busy else 0.3)[0]:
             if pending == "\x1b":
                 return
             pending = ""
             if term_size() != size:  # window resized
                 size = term_size()
                 view.render()
-            view.idle()
+            busy = view.idle()
             continue
         # Drain queued input and redraw once
         text = pending + os.read(fd, 4096).decode(errors="ignore")
@@ -238,6 +275,7 @@ def run(view, fd):
             else:
                 view.key(k)
         view.render()
+        busy = True
 
 
 def main():
@@ -260,7 +298,7 @@ def main():
             if supported:
                 # 1002: wheel, clicks and drags; 1016: positions in pixels. MQ== is base64 for "1"
                 write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1016h\x1b]1337;SetUserVar=pdfview=MQ==\x07")
-                pages = Pages(src, count, folder)
+                pages = Pages(src, count, folder, term_size()[3])
                 view = View(pages, os.path.basename(src))
                 run(view, fd)
         except KeyboardInterrupt:
@@ -269,8 +307,8 @@ def main():
             if supported:
                 if pages:
                     pages.pool.shutdown(cancel_futures=True)
-                for n in view.uploaded if view else ():
-                    write(f"\x1b_Ga=d,d=I,i={IMAGE_ID + n},q=2\x1b\\")
+                for key in view.uploaded if view else ():
+                    write(f"\x1b_Ga=d,d=I,i={view.image_id(key)},q=2\x1b\\")
                 write("\x1b]1337;SetUserVar=pdfview=\x07\x1b[?1016l\x1b[?1002l\x1b[2J\x1b[?25h\x1b[?1049l\x1b]2;\x1b\\")
             termios.tcsetattr(fd, termios.TCSAFLUSH, old)
     if not supported:
