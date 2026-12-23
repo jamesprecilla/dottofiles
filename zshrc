@@ -202,6 +202,14 @@ alias pwds="n ~/Personal/Docs/greyrat-vault/pwds"
 # Functions (defined after the aliases they use)
 # ============================================================
 
+# Copy the full path of a file to the clipboard (current folder if no file given): cbp [file]
+cbp() {
+  local p
+  p=$(realpath -- "${1:-.}") || return 1
+  printf '%s' "$p" | pbcopy
+  echo "$p"
+}
+
 # Open a file in the terminal with a viewer suited to its format.
 op() {
   if (( $# == 0 )); then
