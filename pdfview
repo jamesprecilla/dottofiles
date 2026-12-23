@@ -9,11 +9,11 @@ WezTerm never passes Cmd to programs, so wezterm.lua turns Cmd+wheel into the es
 of Ctrl+wheel / Option+wheel for the panes where the `pdfview` user variable is set.
 
 Wheel: up/down (next/previous page at the edge). Cmd+wheel: zoom. Cmd+Option+wheel: left/right.
-Right button held: drag the page.
+Right button held: drag the page. Left button held: select text, copied on release; click clears.
 Keys: r/f zoom, j/; left/right, k/l down/up, arrows or space/b change page,
 <number>g go to page, 0 reset, q/Esc quit.
 """
-import base64, fcntl, os, re, select, shutil, struct, subprocess, sys, tempfile, termios, time, tty
+import base64, fcntl, html, os, re, select, shutil, struct, subprocess, sys, tempfile, termios, time, tty
 from concurrent.futures import ThreadPoolExecutor
 
 SHARP = 2  # a zoomed page is redrawn this many times bigger than the screen height
@@ -23,6 +23,11 @@ MAX_ZOOM = 12.0
 PAGE_TURN_DELAY = 0.2  # seconds between page turns made with the wheel
 FRAME = 0.012  # shortest seconds between two frames; a little under 1/60 so the screen always has a new one
 IMAGE_ID = 70310
+OVERLAY_ID = IMAGE_ID - 1  # translucent picture of the selected words, drawn over the page
+OVERLAY_HEIGHT = 1400
+HIGHLIGHT = bytes((30, 102, 245, 80))  # RGBA
+LINE = re.compile(r"<line .*?</line>", re.S)
+WORD = re.compile(r'<word xMin="([-\d.]+)" yMin="([-\d.]+)" xMax="([-\d.]+)" yMax="([-\d.]+)">(.*?)</word>', re.S)
 TOKEN = re.compile(r"\x1b\[<(\d+);(-?\d+);(-?\d+)([Mm])|\x1b\[([A-D])|\x1b\[(0n)|(\x1b)|(.)", re.S)
 
 
@@ -61,6 +66,7 @@ class Pages:
         self.src, self.count, self.folder, self.height = src, count, folder, height
         self.pool = ThreadPoolExecutor(3)
         self.jobs = {}
+        self.texts = {}
 
     def _render(self, n, level):
         height = self.height * (SHARP if level else 1)
@@ -75,6 +81,22 @@ class Pages:
         with open(path, "wb") as out:
             out.write(rgba)
         return path, w, h
+
+    def _words(self, n):
+        """Words of a page in reading order: x0, y0, x1, y1 as page fractions, line number, text."""
+        out = subprocess.run(["pdftotext", "-bbox-layout", "-f", str(n), "-l", str(n), self.src, "-"],
+                             capture_output=True).stdout.decode(errors="ignore")
+        size = re.search(r'<page width="([\d.]+)" height="([\d.]+)"', out)
+        if not size:
+            return []
+        w, h = map(float, size.groups())
+        return [(float(a) / w, float(b) / h, float(c) / w, float(d) / h, i, html.unescape(text))
+                for i, line in enumerate(LINE.findall(out)) for a, b, c, d, text in WORD.findall(line)]
+
+    def words(self, n):
+        if n not in self.texts:
+            self.texts[n] = self.pool.submit(self._words, n)
+        return self.texts[n]
 
     def start(self, n, level=0):
         if 1 <= n <= self.count and (n, level) not in self.jobs:
@@ -108,10 +130,18 @@ class View:
         self.number = ""
         self.last_turn = 0.0
         self.grab = None  # last mouse position while dragging with the right button
+        self.message = ""
+        self.anchor = None  # word and position where the left button was pressed
+        self.selection = None  # first and last selected word
+        self.overlay = None  # selection the overlay picture shows
+        self.overlay_count = 0
         self.load()
 
     def load(self):
+        self.anchor = self.selection = None
+        self.message = ""
         self.pages.around(self.page)
+        self.pages.words(self.page)
         self.use(1 if self.zoom > 1 and (self.page, 1) in self.uploaded else 0)
 
     def use(self, level):
@@ -133,7 +163,7 @@ class View:
 
     def idle(self):
         """One step of background work, when no input is waiting. True if there is more to do."""
-        if self.grab:  # loading an image would freeze the drag
+        if self.grab or self.anchor:  # loading an image would freeze the drag
             return True
         for key in [k for k in self.uploaded if abs(k[0] - self.page) > (0 if k[1] else 2)]:
             self.uploaded.discard(key)
@@ -170,7 +200,7 @@ class View:
         return x, y, cw, ch, wc, hc, cols, rows
 
     def state(self):
-        return self.page, self.level, self.zoom, self.fx, self.fy, self.number
+        return self.page, self.level, self.zoom, self.fx, self.fy, self.number, self.selection, self.message
 
     def render(self):
         x, y, cw, ch, wc, hc, cols, rows = self.crop()
@@ -187,9 +217,81 @@ class View:
         self.shown = image
         out.append(f"\x1b[{row + 1};{col + 1}H\x1b_Ga=p,i={image},p=1,x={int(x)},y={int(y)},"
                    f"w={max(1, int(cw))},h={max(1, int(ch))},c={wc},r={hc},C=1,q=2\x1b\\")
-        goto = f" -> {self.number}" if self.number else ""
+        out.append(self.draw_selection(x, y, cw, ch, wc, hc, col, row))
+        goto = f" -> {self.number}" if self.number else self.message
         out.append(f"\x1b]2;{self.page}/{self.pages.count}{goto} {self.name}\x1b\\\x1b[?2026l")
         write("".join(out))
+
+    def draw_selection(self, x, y, cw, ch, wc, hc, col, row):
+        if not self.selection:
+            shown, self.overlay = self.overlay, None
+            return f"\x1b_Ga=d,d=I,i={OVERLAY_ID},q=2\x1b\\" if shown else ""
+        h = OVERLAY_HEIGHT
+        w = max(1, round(h * self.w / self.h))
+        out = ""
+        if self.overlay != self.selection:
+            self.overlay = self.selection
+            pixels = bytearray(w * h * 4)
+            lines = {}  # line number -> box around its selected words
+            for x0, y0, x1, y1, line, _ in self.selected():
+                a, b, c, d = lines.get(line, (x0, y0, x1, y1))
+                lines[line] = min(a, x0), min(b, y0), max(c, x1), max(d, y1)
+            for x0, y0, x1, y1 in lines.values():
+                left, right = max(0, int(x0 * w)), min(w, round(x1 * w) + 1)
+                for py in range(max(0, int(y0 * h)), min(h, round(y1 * h))):
+                    if right > left:
+                        pixels[(py * w + left) * 4:(py * w + right) * 4] = HIGHLIGHT * (right - left)
+            self.overlay_count += 1  # two files in turn: WezTerm may still be reading the last one
+            path = os.path.join(self.pages.folder, f"selection-{self.overlay_count % 2}.rgba")
+            with open(path, "wb") as f:
+                f.write(pixels)
+            name = base64.b64encode(path.encode()).decode()
+            out = (f"\x1b_Ga=d,d=I,i={OVERLAY_ID},q=2\x1b\\"
+                   f"\x1b_Ga=t,t=f,f=32,s={w},v={h},i={OVERLAY_ID},q=2;{name}\x1b\\")
+        kx, ky = w / self.w, h / self.h
+        return out + (f"\x1b[{row + 1};{col + 1}H\x1b_Ga=p,i={OVERLAY_ID},p=1,z=1,x={int(x * kx)},y={int(y * ky)},"
+                      f"w={max(1, int(cw * kx))},h={max(1, int(ch * ky))},c={wc},r={hc},C=1,q=2\x1b\\")
+
+    def selected(self):
+        return self.pages.words(self.page).result()[self.selection[0]:self.selection[1] + 1]
+
+    def word_at(self, mx, my):
+        """Index of the word nearest to a mouse position, None on a page without text."""
+        x, y, cw, ch, wc, hc, cols, rows = self.crop()
+        _, _, tw, th = term_size()
+        cell_w, cell_h = tw // cols, th // rows
+        px = x + (mx - 1 - (cols - wc) // 2 * cell_w) / (wc * cell_w) * cw
+        py = y + (my - 1 - (rows - hc) // 2 * cell_h) / (hc * cell_h) * ch
+
+        def distance(word):
+            dx = max(word[0] * self.w - px, 0, px - word[2] * self.w)
+            dy = max(word[1] * self.h - py, 0, py - word[3] * self.h)
+            return dx + 4 * dy  # prefer words on the same line
+        words = self.pages.words(self.page).result()
+        return min(range(len(words)), key=lambda i: distance(words[i]), default=None)
+
+    def copy(self):
+        text, last = "", None
+        for *_, line, word in self.selected():
+            text += ("" if last is None else " " if line == last else "\n") + word
+            last = line
+        subprocess.run(["pbcopy"], input=text.encode(), env={**os.environ, "LC_ALL": "en_US.UTF-8"})
+        self.message = f" [copied {len(text)} characters]"
+
+    def select(self, button, x, y, pressed):
+        if button == 0 and pressed:
+            word = self.word_at(x, y)
+            self.anchor = None if word is None else (word, x, y)
+            self.selection, self.message = None, ""
+        elif button == 32 and self.anchor:
+            start, ax, ay = self.anchor
+            if self.selection or abs(x - ax) + abs(y - ay) > 8:  # a click is not a drag
+                word = self.word_at(x, y)
+                self.selection = min(start, word), max(start, word)
+        elif button == 0:
+            self.anchor = None
+            if self.selection:
+                self.copy()
 
     def go(self, page, fy=0.0):
         page = min(max(page, 1), self.pages.count)
@@ -210,6 +312,8 @@ class View:
         button = code & ~28  # 4 shift, 8 option, 16 ctrl
         if button in (64, 65):
             self.wheel(code)
+        elif button in (0, 32):
+            self.select(button, x, y, pressed)
         elif button == 2:  # right button pressed or released
             self.grab = (x, y) if pressed else None
         elif button == 34 and self.grab:  # moved with the right button held
@@ -330,6 +434,7 @@ def main():
             if supported:
                 if pages:
                     pages.pool.shutdown(cancel_futures=True)
+                write(f"\x1b_Ga=d,d=I,i={OVERLAY_ID},q=2\x1b\\")
                 for key in view.uploaded if view else ():
                     write(f"\x1b_Ga=d,d=I,i={view.image_id(key)},q=2\x1b\\")
                 write("\x1b]1337;SetUserVar=pdfview=\x07\x1b[?1016l\x1b[?1002l\x1b[2J\x1b[?25h\x1b[?1049l\x1b]2;\x1b\\")
