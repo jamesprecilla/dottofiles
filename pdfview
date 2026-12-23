@@ -21,8 +21,9 @@ KEY_ZOOM, WHEEL_ZOOM = 1.25, 1.1
 KEY_PAN, WHEEL_PAN = 0.15, 0.06  # fraction of the visible area
 MAX_ZOOM = 12.0
 PAGE_TURN_DELAY = 0.2  # seconds between page turns made with the wheel
+FRAME = 1 / 60  # shortest time between two frames
 IMAGE_ID = 70310
-TOKEN = re.compile(r"\x1b\[<(\d+);(-?\d+);(-?\d+)([Mm])|\x1b\[([A-D])|(\x1b)|(.)", re.S)
+TOKEN = re.compile(r"\x1b\[<(\d+);(-?\d+);(-?\d+)([Mm])|\x1b\[([A-D])|\x1b\[(0n)|(\x1b)|(.)", re.S)
 
 
 def term_size():
@@ -132,24 +133,29 @@ class View:
 
     def idle(self):
         """One step of background work, when no input is waiting. True if there is more to do."""
+        if self.grab:  # loading an image would freeze the drag
+            return True
         for key in [k for k in self.uploaded if abs(k[0] - self.page) > (0 if k[1] else 2)]:
             self.uploaded.discard(key)
             write(f"\x1b_Ga=d,d=I,i={self.image_id(key)},q=2\x1b\\")
-        waiting = False
+        waiting = self.sharpen()
         for n in (self.page + 1, self.page - 1, self.page + 2, self.page - 2):
             if 1 <= n <= self.pages.count and (n, 0) not in self.uploaded:
                 if self.pages.ready(n, 0):
                     write(self.upload((n, 0)))
                     return True
                 waiting = waiting or not self.pages.jobs[n, 0].done()
+        return waiting
+
+    def sharpen(self):
         if self.zoom > 1 and self.level == 0:  # swap in the sharp version
             self.pages.start(self.page, 1)
             if self.pages.ready(self.page, 1):
                 self.use(1)
                 self.render()
             else:
-                waiting = waiting or not self.pages.jobs[self.page, 1].done()
-        return waiting
+                return not self.pages.jobs[self.page, 1].done()
+        return False
 
     def crop(self):
         """Visible source rectangle, and its size on screen."""
@@ -162,6 +168,9 @@ class View:
         wc = max(1, min(cols, round(cw * scale * cols / tw)))
         hc = max(1, min(rows, round(ch * scale * rows / th)))
         return x, y, cw, ch, wc, hc, cols, rows
+
+    def state(self):
+        return self.page, self.level, self.zoom, self.fx, self.fy, self.number
 
     def render(self):
         x, y, cw, ch, wc, hc, cols, rows = self.crop()
@@ -247,35 +256,49 @@ class View:
 
 
 def run(view, fd):
+    """Main loop. Every frame ends with a status request (5n) and the next one waits for the
+    answer: WezTerm never gets more frames than it can draw, so a drag doesn't lag behind."""
     size = term_size()
-    view.render()
     pending = ""
-    busy = True
+    busy = dirty = True
+    waiting = False  # for the answer to the last frame
+    drawn = 0.0  # time of the last frame
     while True:
-        if not select.select([fd], [], [], 0.08 if busy else 0.3)[0]:
+        now = time.monotonic()
+        due = drawn + (0.25 if waiting else FRAME)
+        if dirty and now >= due:
+            view.render()
+            write("\x1b[5n")
+            drawn, waiting, dirty, busy = now, True, False, True
+            continue
+        timeout = due - now if dirty else 0.08 if busy else 0.3
+        if not select.select([fd], [], [], timeout)[0]:
             if pending == "\x1b":
                 return
             pending = ""
             if term_size() != size:  # window resized
                 size = term_size()
-                view.render()
-            busy = view.idle()
+                dirty = True
+            if not dirty:
+                busy = view.idle()
             continue
-        # Drain queued input and redraw once
+        # Drain queued input; the next frame shows all of it
         text = pending + os.read(fd, 4096).decode(errors="ignore")
-        cut = re.search(r"\x1b(\[(<[-\d;]*)?)?$", text)  # sequence split between two reads
+        cut = re.search(r"\x1b(\[(<[-\d;]*|0)?)?$", text)  # sequence split between two reads
         pending = cut.group(0) if cut else ""
-        for code, x, y, end, arrow, esc, k in TOKEN.findall(text[:len(text) - len(pending)]):
+        before = view.state()
+        for code, x, y, end, arrow, answer, esc, k in TOKEN.findall(text[:len(text) - len(pending)]):
             if code:
                 view.mouse(int(code), int(x), int(y), end == "M")
             elif arrow:
                 view.go(view.page + (1 if arrow in "BC" else -1))
+            elif answer:
+                waiting = False
             elif esc or k == "q":
                 return
             else:
                 view.key(k)
-        view.render()
-        busy = True
+        dirty = dirty or view.state() != before
 
 
 def main():
