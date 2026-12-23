@@ -9,6 +9,7 @@ WezTerm never passes Cmd to programs, so wezterm.lua turns Cmd+wheel into the es
 of Ctrl+wheel / Option+wheel for the panes where the `pdfview` user variable is set.
 
 Wheel: up/down (next/previous page at the edge). Cmd+wheel: zoom. Cmd+Option+wheel: left/right.
+Right button held: drag the page.
 Keys: r/f zoom, j/; left/right, k/l down/up, arrows or space/b change page,
 <number>g go to page, 0 reset, q/Esc quit.
 """
@@ -21,7 +22,7 @@ KEY_PAN, WHEEL_PAN = 0.15, 0.06  # fraction of the visible area
 MAX_ZOOM = 12.0
 PAGE_TURN_DELAY = 0.3  # seconds between page turns made with the wheel
 IMAGE_ID = 70310
-TOKEN = re.compile(r"\x1b\[<(\d+);\d+;\d+[Mm]|\x1b\[([A-D])|(\x1b)|(.)", re.S)
+TOKEN = re.compile(r"\x1b\[<(\d+);(-?\d+);(-?\d+)([Mm])|\x1b\[([A-D])|(\x1b)|(.)", re.S)
 
 
 def term_size():
@@ -89,6 +90,7 @@ class View:
         self.uploaded = set()  # pages WezTerm already holds
         self.number = ""
         self.last_turn = 0.0
+        self.grab = None  # last mouse position while dragging with the right button
         self.load()
 
     def load(self):
@@ -159,9 +161,21 @@ class View:
         self.fy += dy * ch / self.h
         self.crop()  # clamp
 
+    def mouse(self, code, x, y, pressed):
+        button = code & ~28  # 4 shift, 8 option, 16 ctrl
+        if button in (64, 65):
+            self.wheel(code)
+        elif button == 2:  # right button pressed or released
+            self.grab = (x, y) if pressed else None
+        elif button == 34 and self.grab:  # moved with the right button held
+            _, _, tw, th = term_size()
+            scale = min(tw / self.w, th / self.h) * self.zoom
+            self.fx -= (x - self.grab[0]) / scale / self.w
+            self.fy -= (y - self.grab[1]) / scale / self.h
+            self.grab = (x, y)
+            self.crop()  # clamp
+
     def wheel(self, code):
-        if code & ~28 not in (64, 65):  # 4 shift, 8 option, 16 ctrl
-            return
         step = 1 if code & 1 else -1
         if code & 16:
             self.scale(WHEEL_ZOOM ** -step)
@@ -212,11 +226,11 @@ def run(view, fd):
             continue
         # Drain queued input and redraw once
         text = pending + os.read(fd, 4096).decode(errors="ignore")
-        cut = re.search(r"\x1b(\[(<[\d;]*)?)?$", text)  # sequence split between two reads
+        cut = re.search(r"\x1b(\[(<[-\d;]*)?)?$", text)  # sequence split between two reads
         pending = cut.group(0) if cut else ""
-        for code, arrow, esc, k in TOKEN.findall(text[:len(text) - len(pending)]):
+        for code, x, y, end, arrow, esc, k in TOKEN.findall(text[:len(text) - len(pending)]):
             if code:
-                view.wheel(int(code))
+                view.mouse(int(code), int(x), int(y), end == "M")
             elif arrow:
                 view.go(view.page + (1 if arrow in "BC" else -1))
             elif esc or k == "q":
@@ -244,8 +258,8 @@ def main():
             tty.setcbreak(fd)
             supported = kitty_supported(fd)
             if supported:
-                # MQ== is base64 for "1"
-                write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b]1337;SetUserVar=pdfview=MQ==\x07")
+                # 1002: wheel, clicks and drags; 1016: positions in pixels. MQ== is base64 for "1"
+                write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1016h\x1b]1337;SetUserVar=pdfview=MQ==\x07")
                 pages = Pages(src, count, folder)
                 view = View(pages, os.path.basename(src))
                 run(view, fd)
@@ -257,7 +271,7 @@ def main():
                     pages.pool.shutdown(cancel_futures=True)
                 for n in view.uploaded if view else ():
                     write(f"\x1b_Ga=d,d=I,i={IMAGE_ID + n},q=2\x1b\\")
-                write("\x1b]1337;SetUserVar=pdfview=\x07\x1b[?1006l\x1b[?1000l\x1b[2J\x1b[?25h\x1b[?1049l\x1b]2;\x1b\\")
+                write("\x1b]1337;SetUserVar=pdfview=\x07\x1b[?1016l\x1b[?1002l\x1b[2J\x1b[?25h\x1b[?1049l\x1b]2;\x1b\\")
             termios.tcsetattr(fd, termios.TCSAFLUSH, old)
     if not supported:
         os.execvp("tdf", fallback)
