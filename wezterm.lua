@@ -72,7 +72,7 @@ config.colors = {
 config.enable_scroll_bar = false
 config.max_fps = 255   -- the default 60 really draws ~30 fps on a 60 Hz screen (measured dragging in pdfview); 255 gives ~58
 config.audible_bell = "SystemBeep"
-config.enable_kitty_graphics = true   -- off by default; yazi/imgview uses the kitty image protocol
+config.enable_kitty_graphics = true   -- off by default; pdfview uses the kitty image protocol
 config.send_composed_key_when_left_alt_is_pressed = true   -- left Option types accents (⌥` e → è)
 
 config.keys = {
