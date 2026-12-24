@@ -52,7 +52,6 @@ alias t='touch'
 alias md='mkdir'
 alias n='nvim'
 alias cb='pbcopy <'            # copy file contents to clipboard: cb <file>
-alias fs='du -sh'              # folder size
 alias cs='du -sh *'            # size of each item inside a folder
 alias space='df -h /System/Volumes/Data'   # free disk space
 alias time="date +'%T'"        # NB: shadows the time keyword
@@ -73,7 +72,6 @@ alias odc="open ~/Documents"    # Finder on Documents
 alias odw="open ~/Downloads"    # Finder on Downloads
 alias dotto="cd ~/personal/dottofiles"
 alias wk="cd ~/Work"
-alias zan="cd ~/Personal/Projects/zanoba"
 alias per="cd ~/Personal"
 alias pj="cd ~/Personal/Projects"
 
@@ -82,25 +80,16 @@ alias pj="cd ~/Personal/Projects"
 # ============================================================
 # Blor
 alias blor="cd ~/Work/Projects/blor"
-alias Blor="cd ~/Work/Projects/blor/blor-fe"
 alias bblor="cd ~/Work/Projects/blor/Blorcompany.com"
-alias blorev="cd ~/Work/Projects/blor/B-Revolution"
-alias rel="gck staging && gmg crm-release && gps && gck crm-release"
 alias bprod="cd ~/Work/Projects/blor && clear"
 alias br="bprod && cd B-Revolution && clear"
 alias bb="bprod && cd Blorcompany.com && clear"
 alias bf="bprod && cd blor-fe && clear"
 alias ship="gck main && gmg crm-release && gps && gck staging && gmg main && gps && gck crm-release"
 alias shipblor="br && ship && bb && ship"
-alias xray="cd ~/Work/Projects/blor/Blorcompany.com && php tools/codebase-analyzer.php && python3 tools/_build_xray.py && open tools/codebase-xray.html"
 
 # Unidata
-alias myfee="cd ~/Work/Projects/unidata/myunidata-fe"
-alias mybee="cd ~/Work/Projects/unidata/myunidata-be"
 alias myfe="cd ~/Work/Projects/unidata/myunidata-fe"
-alias mybe="cd ~/Work/Projects/unidata/myunidata-be"
-alias mpb="cd ~/Work/Projects/unidata/password-reset-be"
-alias mpf="cd ~/Work/Projects/unidata/password-reset-fe"
 alias hb="cd ~/Work/Projects/hostbill_new"
 alias map="open ~/Work/Projects/hostbill_new/docs/hostbill-map/index.html"
 alias pdf='open "$(ls -t ~/Work/Projects/hostbill_new/output/pdf/*.html | head -1)"'
@@ -115,11 +104,7 @@ alias ike='pnpm run dev'
 alias bd='pnpm build'
 alias st="pnpm run start"
 alias pi='pnpm i'
-alias pretty="npx prettier --write ."
-alias nyan="blor && ike"
-alias goo="Blor && npm run start"
 alias via='nohup npm run start > app.log 2>&1 & disown'   # detached npm start, logs to app.log
-alias gp="dc && cd tests && node logHello.js"
 alias iru='cd ~/drills/understanding && claude "drill me"'   # retrieval-practice drill
 alias irw='cd ~/drills/understanding && claude "concept write-up"'   # write derived concepts into concepts.md from memory, coach grades
 alias irc='cd ~/drills/understanding && claude "let'\''s think"'   # consult mode: coach carries full drill/philosophy context, discusses without drilling
@@ -128,10 +113,7 @@ alias norn='cd ~ && claude "/norn"'   # list saved pending chats
 # ============================================================
 # Docker
 # ============================================================
-alias open_docker='cd && open -a Docker Desktop'
 alias dcu="docker compose up"
-alias dup='open -a Docker; (while ! docker info >/dev/null 2>&1; do sleep 1; done; docker-compose up) & source ~/.zshrc'
-alias doc='sigma && docker run -p 3000:3000 blor-fe'
 # Blor stack via the root blor/ docker-compose.yaml. Each frontend's
 # depends_on pulls the whole backend (web + mariadb + redis), so naming
 # just the frontend is enough. bprod cds into blor/ where the compose lives.
@@ -151,24 +133,14 @@ alias gad="git add ."
 alias gcm="git commit -m "
 alias gpl="git pull"
 alias glg="git log"
-alias gfl="git log --follow"
 alias gbr="git branch"
-alias gdl="git branch -d"
 alias gck="git checkout"
 alias gm="git checkout main"
-alias gd="git checkout dev"
 alias gs="git checkout staging"
-alias gprod="git checkout prod"
 alias gmg="git merge"
 alias gcl="git clone"
 alias gsh="git stash"
 alias gsp="git stash pop"
-alias gsoft="git reset --soft HEAD~1"
-alias gmix="git reset --mixed HEAD~1"
-alias ghard="git reset --hard HEAD~1"
-alias grm="git remote -v"
-alias gdiff="git diff --cached HEAD > diff.txt"
-alias pull_branches='git remote update origin --prune'
 # ============================================================
 # Editors & AI tools
 # ============================================================
@@ -179,19 +151,7 @@ alias cx="codex --profile kim"
 # Open URLs & remotes
 # ============================================================
 alias uni='open "https://unistack-dev.unidata.it/admin/index.php?cmd=unidata"'
-alias unm='open "https://unistack-dev.unidata.it/admin/index.php?cmd=unidata&view=mappings"'
-alias opu="open 'https://portainer.unidata.it/#!/home'"   # Unidata Portainer (Spotlight: opu.app)
-alias gha="open https://github.com/ottimis/B-Revolution/actions https://github.com/ottimis/Blorcompany.com/actions https://github.com/ottimis/blor-fe/actions"
 alias opm='open "http://100.115.194.118:9000/#!/3/docker/dashboard"'
-alias ali="open http://100.115.194.118:8092"   # this file's aliases/functions, served from the Mini (shortcuts-web/)
-alias vnc="open vnc://james@100.115.194.118"   # Screen Sharing to the Mini (Spotlight: vnc.app)
-alias json="open http://100.115.194.118:8888/json-prettify"   # IT-Tools JSON viewer, served from the Mini (~/docker/it-tools)
-alias anal='open "https://analytics.google.com/analytics/web/?authuser=4#/a89123432p399578620/reports/intelligenthome"'   # Blor GA4 home
-alias meta='open "https://business.facebook.com/latest/business_home?business_id=877574692394692"'   # Blor Meta Business home
-alias ogl="open https://ottimis-group.ticket.oglut.com/"   # Ottimis Group ticketing (oglut)
-alias shp="open 'https://ottimis-my.sharepoint.com/my?id=%2Fpersonal%2Fjp_ottimis_com%2FDocuments%2Fworkspace'"   # OneDrive workspace folder (Spotlight: shp.app)
-alias ber="open http://100.115.194.118:8094"   # BLOR prod errors from CloudWatch, served from the Mini (blor-errors/)
-alias opt="open http://test-01.otm.ai:9000"   # test-01 Portainer (Spotlight: opt.app)
 # ============================================================
 # Personal apps & misc
 # ============================================================
