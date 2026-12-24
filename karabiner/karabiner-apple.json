@@ -861,7 +861,7 @@
                         ]
                     },
                     {
-                        "description": "Caps Lock + Shift + V: paste the screenshot whose path is on the clipboard as an image (only while clip_image_path = 1, set by Fermo; Fermo paste swaps path -> image, then the paste key follows: Ctrl+V in WezTerm for Claude Code, Cmd+V elsewhere)",
+                        "description": "Caps Lock + Shift + V: paste the screenshot whose path is on the clipboard as an image (only while clip_image_path = 1, set by Fermo; fermo paste swaps path -> image, then the paste key follows: Ctrl+V in WezTerm for Claude Code, Cmd+V elsewhere)",
                         "manipulators": [
                             {
                                 "conditions": [
@@ -870,7 +870,7 @@
                                 ],
                                 "from": { "key_code": "v", "modifiers": { "mandatory": ["command", "shift"] } },
                                 "to": [
-                                    { "shell_command": "$HOME/Applications/Fermo.app/Contents/MacOS/Fermo paste" },
+                                    { "shell_command": "$HOME/.local/bin/fermo paste" },
                                     { "key_code": "vk_none", "hold_down_milliseconds": 300 },
                                     { "key_code": "v", "modifiers": ["left_control"] }
                                 ],
@@ -882,7 +882,7 @@
                                 ],
                                 "from": { "key_code": "v", "modifiers": { "mandatory": ["command", "shift"] } },
                                 "to": [
-                                    { "shell_command": "$HOME/Applications/Fermo.app/Contents/MacOS/Fermo paste" },
+                                    { "shell_command": "$HOME/.local/bin/fermo paste" },
                                     { "key_code": "vk_none", "hold_down_milliseconds": 300 },
                                     { "key_code": "v", "modifiers": ["left_command"] }
                                 ],
