@@ -56,7 +56,7 @@ Your movement keys are remapped from the standard Vim defaults:
 - Auto-pairs are enabled in insert mode for brackets and quotes
 - Catppuccin Frappe is the active colorscheme
 - Line numbers are enabled
-- Relative line numbers are disabled
+- Relative line numbers are enabled
 - Current line highlight is enabled
 
 ## Notes

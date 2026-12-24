@@ -1,10 +1,12 @@
 vim.g.mapleader = " "
 
 vim.opt.number = true
+vim.opt.relativenumber = true
 vim.opt.numberwidth = 3
 -- Toggle line numbers together with the ~ marks after the end of the file
 vim.keymap.set("n", "<leader>n", function()
   vim.wo.number = not vim.wo.number
+  vim.wo.relativenumber = vim.wo.number
   vim.opt_local.fillchars:append({ eob = vim.wo.number and "~" or " " })
 end, { desc = "Toggle line numbers and end-of-file tildes" })
 vim.opt.signcolumn = "yes:1"
