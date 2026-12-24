@@ -177,7 +177,7 @@ op() {
     extension="${file##*.}"
     case "${extension:l}" in
       pdf) "$HOME/personal/dottofiles/pdfview" "$file" || return ;;
-      md) mdr "$file" || return ;;
+      md|docx) apri "$file" || return ;;
       html|htm) open -a "Google Chrome" "$file" || return ;;
       png|svg|webp|jpg|jpeg) chafa -- "$file" || return ;;
       mp4|mkv)
@@ -204,11 +204,6 @@ for s in Document(sys.argv[1]).sheets:
         for row in rows: ws.append(row)
 wb.save(sys.argv[2])' "$file" "$xlsx" && vd -- "$xlsx"
         local rc=$?; rm -f "$xlsx"; (( rc == 0 )) || return $rc
-        ;;
-      docx)
-        local md="${TMPDIR:-/tmp}/op-${file:t:r}.md"
-        pandoc -f docx -t gfm --wrap=none -o "$md" -- "$file" && mdr "$md"
-        local rc=$?; rm -f "$md"; (( rc == 0 )) || return $rc
         ;;
       doc) textutil -convert txt -stdout -- "$file" | less || return ;;
       *) print -u2 "op: unsupported format: $file"; return 2 ;;
