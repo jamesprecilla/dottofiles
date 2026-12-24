@@ -13,7 +13,6 @@ export PATH="/Users/james/.local/bin:$PATH"
 export PATH="$HOME/.cargo/bin:$PATH"
 export EDITOR="nvim"
 export AWS_PROFILE="jp"
-alias awsl="aws sso login --profile jp"   # one login covers both profiles: jp (JPDev) and blorteam (BlorTeam)
 export DYLD_LIBRARY_PATH="/opt/homebrew/opt/expat/lib"
 bindkey "^[[1;3D" backward-word   # Option+Left: jump one word back
 bindkey "^[[1;3C" forward-word    # Option+Right: jump one word forward
@@ -44,7 +43,6 @@ source /opt/homebrew/share/powerlevel10k/powerlevel10k.zsh-theme
 # ============================================================
 alias rzsh="source ~/.zshrc"
 alias zsh='h && nvim .zshrc'   # edit this config (NB: shadows the zsh binary)
-alias claudemd='nvim ~/.claude/CLAUDE.md'   # edit global Claude instructions
 alias c='clear'
 alias h='cd ~'
 alias ..="cd .."
@@ -57,9 +55,6 @@ alias space='df -h /System/Volumes/Data'   # free disk space
 alias time="date +'%T'"        # NB: shadows the time keyword
 alias day='date "+%a %b %d"'
 alias ip='curl -s ifconfig.me && echo'
-alias bi="brew install"
-alias sl='pmset sleepnow'
-alias shine='sudo shutdown -h now'
 alias mcpq='uv run --directory ~/work/Projects/mcp-query mcp-query ui'   # open the mcp-query web UI (http://localhost:9847)
 
 # ============================================================
@@ -68,7 +63,6 @@ alias mcpq='uv run --directory ~/work/Projects/mcp-query mcp-query ui'   # open 
 alias de="cd ~/Desktop"
 alias dc="cd ~/Documents"
 alias dw="cd ~/Downloads"
-alias odc="open ~/Documents"    # Finder on Documents
 alias odw="open ~/Downloads"    # Finder on Downloads
 alias dotto="cd ~/personal/dottofiles"
 alias wk="cd ~/Work"
@@ -92,7 +86,6 @@ alias shipblor="br && ship && bb && ship"
 alias myfe="cd ~/Work/Projects/unidata/myunidata-fe"
 alias hb="cd ~/Work/Projects/hostbill_new"
 alias map="open ~/Work/Projects/hostbill_new/docs/hostbill-map/index.html"
-alias pdf='open "$(ls -t ~/Work/Projects/hostbill_new/output/pdf/*.html | head -1)"'
 
 # OG-QR
 alias qrw="cd ~/Work/Projects/qr-code/OG-QR_Web"
@@ -104,9 +97,7 @@ alias ike='pnpm run dev'
 alias bd='pnpm build'
 alias st="pnpm run start"
 alias pi='pnpm i'
-alias via='nohup npm run start > app.log 2>&1 & disown'   # detached npm start, logs to app.log
 alias iru='cd ~/drills/understanding && claude "drill me"'   # retrieval-practice drill
-alias irw='cd ~/drills/understanding && claude "concept write-up"'   # write derived concepts into concepts.md from memory, coach grades
 alias irc='cd ~/drills/understanding && claude "let'\''s think"'   # consult mode: coach carries full drill/philosophy context, discusses without drilling
 alias norn='cd ~ && claude "/norn"'   # list saved pending chats
 
@@ -150,7 +141,6 @@ alias cx="codex --profile kim"
 # ============================================================
 # Open URLs & remotes
 # ============================================================
-alias uni='open "https://unistack-dev.unidata.it/admin/index.php?cmd=unidata"'
 alias opm='open "http://100.115.194.118:9000/#!/3/docker/dashboard"'
 # ============================================================
 # Personal apps & misc
@@ -297,27 +287,9 @@ bstack() {
   esac
 }
 
-# New drill concept scaffold: next ## number + date tag before the spine section — conc [title]
-conc() {
-  local f="$HOME/drills/understanding/concepts.md"
-  local n=$(( $(grep -E '^## [0-9]+' "$f" | sed 's/^## \([0-9]*\).*/\1/' | sort -n | tail -1) + 1 ))
-  local spine=$(grep -n '^## The spine' "$f" | head -1 | cut -d: -f1)
-  [ -z "$spine" ] && { echo "spine section not found in $f"; return 1; }
-  local tmp=$(mktemp)
-  {
-    head -n $((spine - 1)) "$f"
-    printf '## %s. %s\n*(written by me from memory, %s)*\n\n\n\n' "$n" "${1:-Title}" "$(date +%Y-%m-%d)"
-    tail -n +"$spine" "$f"
-  } > "$tmp" && mv "$tmp" "$f"
-  ${EDITOR:-nvim} +$((spine + 2)) "$f"
-}
-
 # OpenCode with the OpenRouter key from the Keychain (item "openrouter-api-key"),
 # passed only to opencode itself, not exported to every shell.
 opencode() {
   OPENROUTER_API_KEY=$(security find-generic-password -s openrouter-api-key -w) command opencode "$@"
 }
-
-# Rotate the OpenRouter key in the Keychain (prompts for the new key, nothing in history)
-alias orkey='security add-generic-password -U -a "$USER" -s openrouter-api-key -w'
 

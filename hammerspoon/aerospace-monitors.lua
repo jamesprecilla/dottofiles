@@ -14,7 +14,7 @@ local function screenKey()
 end
 
 -- While AeroSpace is closed nothing is hidden: bring back what sticks out of the screen.
-local function clampWindows()
+function M.clampWindows()
   for _,w in ipairs(hs.window.allWindows()) do
     if w:isStandard() and not w:isMinimized() and not w:isFullScreen() then
       local f, v = w:frame(), (w:screen() or hs.screen.mainScreen()):frame()
@@ -29,7 +29,7 @@ local function clampWindows()
 end
 
 local function restore(saved, focused)
-  -- Switching workspace hides WezTerm (exec-on-workspace-change), so switch first.
+  -- Switching workspace hides WezTerm (wez-bubble.lua), so switch first.
   local cmd = {
     "for i in $(seq 50); do " .. AS .. "list-workspaces --focused && break; sleep .2; done; sleep 1.5",
     AS .. "workspace " .. focused, "sleep 1",
@@ -58,7 +58,7 @@ function M.restart()
       if tries < 50 then return end
     end
     M.wait:stop()
-    pcall(clampWindows)
+    pcall(M.clampWindows)
     hs.execute("/usr/bin/open -g -b " .. BUNDLE)
     restore(saved, focused)
   end)

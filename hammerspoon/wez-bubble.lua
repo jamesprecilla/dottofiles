@@ -66,6 +66,8 @@ local function create(w)
   return b
 end
 
+-- True once every window was sent to "wezhidden"; false again as soon as one is seen on screen.
+local offscreen = false
 local function update()
   local app = hs.application.get("com.github.wez.wezterm")
   local live = {}
@@ -76,7 +78,10 @@ local function update()
       local b = controls[id] or create(w)
       controls[id] = b
       local small, c = w:isMinimized(), b.canvas
-      if not small and not restoring and not app:isHidden() and w:isVisible() and not parked(w) then b.frame = w:frame() end
+      if not small and not restoring and not app:isHidden() and w:isVisible() and not parked(w) then
+        b.frame = w:frame()
+        offscreen = false
+      end
       if small or (w:isVisible() and not parked(w)) then
         local f = (small and b.saved) or w:frame()
         local screen = w:screen() or hs.screen.mainScreen()
@@ -113,34 +118,29 @@ update()
 -- Hiding moves the windows to the AeroSpace workspace "wezhidden" (never shown) instead of
 -- Cmd+H: AeroSpace keeps their frame, while after Cmd+H it lays them out as tiles for an
 -- instant (one window = full screen) and macOS may focus another app and switch workspace.
-local AS = "/opt/homebrew/bin/aerospace "
-local function toggleAll()
-  local app = hs.application.get("com.github.wez.wezterm")
-  if not app then hs.application.launchOrFocusByBundleID("com.github.wez.wezterm") return end
-  -- "wezhidden" itself can end up on screen (WezTerm focused while hidden, monitor unplugged):
-  -- moving WezTerm there would do nothing, so leave that workspace instead.
-  local focused = (hs.execute(AS .. "list-workspaces --focused") or ""):gsub("%s+$", "")
-  if focused == "wezhidden" then
-    hs.execute(AS .. "workspace-back-and-forth || " .. AS .. "workspace 1")
-    return
+--
+-- Every AeroSpace command, even a query, waits for the frontmost app and the windows on screen
+-- (measured: 30 ms, but 2 s with a frozen app). So: one command per action, run in the
+-- background, and the focused workspace comes from "aerospace subscribe" instead of a query.
+local AS = "/opt/homebrew/bin/aerospace"
+local HIDDEN = "wezhidden"
+local tasks = {}        -- keeps running tasks and timers from being garbage collected
+local focused, current  -- focused workspace; the last one that was not "wezhidden"
+local target            -- workspace WezTerm was last shown on
+local busy, queued      -- running action and the next one: "show", "hide" or "auto" (workspace switch)
+
+local function move(ws, follow, done)
+  local cmd = {}
+  for id in pairs(controls) do
+    cmd[#cmd+1] = ("%s move-node-to-workspace %s --window-id %d '%s' </dev/null &"):format(AS, follow and "--focus-follows-window" or "", id, ws)
   end
-  if not app:isHidden() then
-    local shown = {}
-    for _,w in ipairs(app:allWindows()) do
-      if w:isStandard() and not w:isMinimized() and w:isVisible() and not parked(w) then shown[#shown+1] = w end
-    end
-    if #shown > 0 then
-      for _,w in ipairs(shown) do hs.execute(AS .. "move-node-to-workspace --window-id " .. w:id() .. " wezhidden") end
-      return
-    end
-  end
-  app:unhide()
-  local ws = (hs.execute(AS .. "list-workspaces --focused") or ""):gsub("%s+$", "")
-  if ws ~= "" then
-    for _,w in ipairs(app:allWindows()) do
-      if w:isStandard() then hs.execute(AS .. "move-node-to-workspace --window-id " .. w:id() .. " " .. ws) end
-    end
-  end
+  cmd[#cmd+1] = "wait"
+  tasks.move = hs.task.new("/bin/bash", function() tasks.guard:stop(); done() end, {"-c", table.concat(cmd, "\n")})
+  tasks.guard = hs.timer.doAfter(10, function() tasks.move:terminate() end)
+  if not tasks.move:start() then tasks.guard:stop(); done() end
+end
+
+local function reveal(app)
   local first
   for _,w in ipairs(app:allWindows()) do
     if w:isStandard() then
@@ -155,6 +155,91 @@ local function toggleAll()
   app:activate(true)
   if first then first:focus() end
 end
+
+-- One action at a time, so hiding on a workspace switch and Alt+D cannot overlap.
+local function run(action)
+  busy = action
+  local function done()
+    busy = nil
+    local next = queued
+    queued = nil
+    if next then run(next) end
+  end
+  if action ~= "show" then
+    target = nil
+    move(HIDDEN, false, function() offscreen = true; done() end)
+    return
+  end
+  local app = hs.application.get("com.github.wez.wezterm")
+  if not app then done() return end
+  app:unhide()
+  update()
+  local ws = current or (hs.execute(AS .. " list-workspaces --focused") or ""):match("%S+") or "1"
+  target, offscreen = ws, false
+  -- "wezhidden" itself can end up on screen (WezTerm focused while hidden, monitor unplugged):
+  -- then the focus has to go back to the real workspace together with the window.
+  move(ws, focused == HIDDEN, function()
+    -- Do not pull the user back if they switched workspace in the meantime.
+    if current == nil or current == ws then reveal(app) end
+    done()
+  end)
+end
+
+local function toggleAll()
+  if not hs.application.get("bobko.aerospace") then  -- ../wm lesto: it has its own panel (same as Alt+D)
+    hs.distributednotifications.post("com.james.lesto", "panel")
+    return
+  end
+  local app = hs.application.get("com.github.wez.wezterm")
+  if not app then hs.application.launchOrFocusByBundleID("com.github.wez.wezterm") return end
+  if busy then
+    -- Pressed right after a workspace switch: show WezTerm once it is hidden. Pressed again
+    -- while the first press is still running: ignore, or it would undo it.
+    if busy == "auto" then queued = "show" end
+    return
+  end
+  if focused ~= HIDDEN and not app:isHidden() then
+    for _,w in ipairs(app:allWindows()) do
+      if w:isStandard() and not w:isMinimized() and w:isVisible() and not parked(w) then run("hide") return end
+    end
+  end
+  run("show")
+end
+
+-- Hide WezTerm on every workspace switch.
+local function workspaceChanged(prev, ws)
+  focused = ws
+  if ws == HIDDEN then return end
+  current = ws
+  if prev == ws or ws == target or not next(controls) then return end
+  if busy then
+    queued = busy == "show" and "auto" or nil
+  elseif not offscreen then
+    run("auto")
+  end
+end
+
+local function listen()
+  if not hs.application.get("bobko.aerospace") then  -- e.g. while Lesto is in use (../wm)
+    tasks.retry = hs.timer.doAfter(3, listen)
+    return
+  end
+  local buf = ""
+  tasks.sub = hs.task.new(AS, function()
+    tasks.retry = hs.timer.doAfter(1, listen)  -- AeroSpace closed or restarted
+  end, function(_, out)
+    buf = buf .. (out or "")
+    while true do
+      local line, rest = buf:match("^([^\n]*)\n(.*)$")
+      if not line then return true end
+      buf = rest
+      local ok, e = pcall(hs.json.decode, line)
+      if ok and e and e.workspace then workspaceChanged(e.prevWorkspace, e.workspace) end
+    end
+  end, {"subscribe", "focused-workspace-changed"})
+  tasks.sub:start()
+end
+listen()
 hs.urlevent.bind("wez-toggle", toggleAll)
 
 -- Mouse wheel click (Karabiner -> hammerspoon://wez-layout): with a WezTerm window on screen,
@@ -222,4 +307,5 @@ wf:subscribe({
   hs.window.filter.windowNotVisible, hs.window.filter.windowFocused,
 }, soon)
 
-return {timer=hs.timer.doEvery(3,update),filter=wf,controls=controls,toggleAll=toggleAll,appWatcher=appWatcher}
+return {timer=hs.timer.doEvery(3,update),filter=wf,controls=controls,toggleAll=toggleAll,appWatcher=appWatcher,tasks=tasks,
+  state=function() return {focused=focused,current=current,target=target,busy=busy,queued=queued,offscreen=offscreen} end}

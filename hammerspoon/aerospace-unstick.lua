@@ -1,5 +1,5 @@
 -- AeroSpace hides windows of other workspaces in the bottom-right corner of the screen.
--- Sometimes (moving WezTerm in exec-on-workspace-change) it forgets to bring a floating
+-- Sometimes (moving WezTerm during a workspace switch) it forgets to bring a floating
 -- window back when its workspace is shown. aerospace.toml calls
 -- hammerspoon://aerospace-unstick; any window of the focused workspace still parked in the
 -- corner is put back, centered on its screen.
@@ -21,10 +21,14 @@ end
 -- Let AeroSpace finish the switch, then only touch windows of the workspace focused *now*:
 -- after a quick switch the ids sent may belong to a workspace already left again, and putting
 -- those back on screen made them flash.
+-- In the background: with a frozen app on screen the query takes seconds.
+local M = {unstick = unstick}
 hs.urlevent.bind("aerospace-unstick", function()
-  hs.timer.doAfter(.4, function()
-    unstick(hs.execute("/opt/homebrew/bin/aerospace list-windows --workspace focused --format '%{window-id}'"))
+  M.timer = hs.timer.doAfter(.4, function()
+    M.task = hs.task.new("/opt/homebrew/bin/aerospace", function(_, out) unstick(out) end,
+      {"list-windows", "--workspace", "focused", "--format", "%{window-id}"})
+    M.task:start()
   end)
 end)
 
-return {unstick = unstick}
+return M
