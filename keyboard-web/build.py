@@ -18,7 +18,7 @@ def g(x): return GL.get(x, x.upper() if len(x)==1 else x)
 def mods(m): return [] if not m else ([m] if isinstance(m,str) else list(m))
 def cm(x):  # canonical modifier pill id
     return {'left_command':'cmdL','command':'cmdL','right_command':'cmdR','left_option':'optL','option':'optL','right_option':'optR',
-            'left_shift':'shift','right_shift':'shift','shift':'shift','left_control':'ctrl','control':'ctrl','right_control':'ctrl'}[x]
+            'left_shift':'shift','right_shift':'shift','shift':'shift','left_control':'ctrl','control':'ctrl','right_control':'ctrlR'}[x]
 def disp(key, ms):
     ms = mods(ms)
     if ms==['left_shift'] and key in SH: return SH[key]
@@ -27,7 +27,19 @@ def disp(key, ms):
 E = []  # entries
 # --- Karabiner
 p = kar['profiles'][0]
-for s in p.get('simple_modifications',[]):
+simple = p.get('simple_modifications',[]) + [s for d in p.get('devices',[]) if d['identifiers'].get('vendor_id')==1452 for s in d.get('simple_modifications',[])]
+# PHYS: key as printed on the Mac keyboard -> modifier it sends. The page draws the printed keys, the rules name the sent ones.
+PHYS = {k:k for k in ('caps_lock','left_control','left_option','left_command','right_command','right_option','left_shift','right_shift')}
+PHYS.update({s['from']['key_code']:s['to'][0]['key_code'] for s in simple if s['from']['key_code'] in PHYS})
+for r in p['complex_modifications']['rules']:
+    for m in r['manipulators']:
+        f=m['from']; k=f.get('key_code')
+        if k in PHYS.values() and not f.get('modifiers',{}).get('mandatory') and not m.get('conditions') and len(m.get('to',[]))==1:
+            PHYS={a:(m['to'][0]['key_code'] if b==k else b) for a,b in PHYS.items()}
+def printed(key):  # printed keys that reach the complex rules as `key`
+    sent={s['from']['key_code']:s['to'][0]['key_code'] for s in simple}
+    return [a for a in PHYS if sent.get(a,a)==key] if key in PHYS else [key]
+for s in simple:
     E.append(dict(src='kar',mods=[],key=s['from']['key_code'],short=disp(s['to'][0]['key_code'],None),
                   full='Simple modification: %s → %s'%(g(s['from']['key_code']),disp(s['to'][0]['key_code'],None)),rule='Simple modifications',cond=False))
 for r in p['complex_modifications']['rules']:
@@ -41,7 +53,8 @@ for r in p['complex_modifications']['rules']:
             elif 'shell_command' in t: outs.append('$ '+t['shell_command'])
             else: outs.append('?')
         short=' '.join(outs)
-        E.append(dict(src='kar',mods=mm,key=key,short=short,full=short,rule=r['description'],cond=bool(m.get('conditions')),any='any' in f.get('modifiers',{}).get('optional',[])))
+        for pk in printed(key):
+            E.append(dict(src='kar',mods=mm,key=pk,short=short,full=short,rule=r['description'],cond=bool(m.get('conditions')),any='any' in f.get('modifiers',{}).get('optional',[])))
 # --- AeroSpace
 ARW={'left':'←','right':'→','up':'↑','down':'↓'}
 def ashort(c):
@@ -79,6 +92,12 @@ for w in aero['on-window-detected']:
     if m: wsapps.setdefault(m.group(1).lower(),[]).append(dict(id=i,name=NAMES.get(i,i),icon=icon(i)))
     else: apps_float=1
 raw={'aerospace.toml':open('../aerospace.toml').read(),'karabiner.json':open('../karabiner/karabiner-apple.json').read()}
-data={'raw':raw,'wsapps':wsapps,'entries':E,'apps':apps,'built':datetime.date.today().isoformat()}
+PN={'caps_lock':'⇪ caps','left_control':'⌃ control','left_option':'⌥ left','left_command':'⌘ left','right_command':'⌘ right','right_option':'⌥ right'}
+pills={}
+for k in PN: pills.setdefault(cm(PHYS[k]),[]).append(k)
+phys={'keys':{k:cm(v) for k,v in PHYS.items()},
+      'sends':{k:g(PHYS[k])[0] for k in PN if PHYS[k]!=k},
+      'pills':[[i,' / '.join(PN[k] for k in ks)+(' = '+g(PHYS[ks[0]])[0] if any(PHYS[k]!=k for k in ks) else '')] for i,ks in pills.items()]+[['shift','⇧ shift']]}
+data={'phys':phys,'raw':raw,'wsapps':wsapps,'entries':E,'apps':apps,'built':datetime.date.today().isoformat()}
 os.makedirs('site',exist_ok=True); open('site/index.html','w').write(open('template.html').read().replace('/*DATA*/null',json.dumps(data)))
 print(len(E),'entries')
