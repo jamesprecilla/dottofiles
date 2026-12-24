@@ -68,6 +68,7 @@ alias dotto="cd ~/personal/dottofiles"
 alias wk="cd ~/Work"
 alias per="cd ~/Personal"
 alias pj="cd ~/Personal/Projects"
+alias cassetto="cd ~/Cassetto && command cassetto"    # synced with the Mac mini; the command only warns if the sync has problems
 
 # ============================================================
 # Navigation — projects
