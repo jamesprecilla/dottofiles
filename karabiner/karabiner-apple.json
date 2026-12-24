@@ -4,40 +4,6 @@
             "complex_modifications": {
                 "rules": [
                     {
-                        "description": "VS Code: tasto ⌘ sinistro + ` poi vocale = vocale accentata (la vocale manda il dead key solo dopo, così l'F19 al rilascio del tasto non cancella l'accento)",
-                        "manipulators": [
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }], "from": { "key_code": "grave_accent_and_tilde", "modifiers": { "mandatory": ["left_option"] } }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 1 } }] },
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }], "from": { "key_code": "non_us_backslash", "modifiers": { "mandatory": ["left_option"] } }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 1 } }] },
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "a" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "a" }] },
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "e" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "e" }] },
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "i" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "i" }] },
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "o" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "o" }] },
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "u" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "u" }] },
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "spacebar" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }, { "key_code": "non_us_backslash", "modifiers": ["left_option"] }, { "key_code": "spacebar" }] },
-                            { "type": "basic", "conditions": [{ "type": "frontmost_application_if", "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"] }, { "type": "variable_if", "name": "vscode_grave_pending", "value": 1 }], "from": { "key_code": "escape" }, "to": [{ "set_variable": { "name": "vscode_grave_pending", "value": 0 } }] }
-                        ]
-                    },
-                    {
-                        "description": "VS Code: rilascio del tasto ⌘ sinistro invia F19 (apre il file selezionato nella tendina editor)",
-                        "manipulators": [
-                            {
-                                "conditions": [
-                                    {
-                                        "bundle_identifiers": ["^com\\.microsoft\\.VSCode$"],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "from": {
-                                    "key_code": "left_option",
-                                    "modifiers": { "optional": ["any"] }
-                                },
-                                "to": [{ "key_code": "left_option" }],
-                                "to_after_key_up": [{ "key_code": "f19" }],
-                                "type": "basic"
-                            }
-                        ]
-                    },
-                    {
                         "description": "Browsers: Caps Lock + D (or right ⌘ key + D) opens DevTools (sends Command+Option+I)",
                         "manipulators": [
                             {
