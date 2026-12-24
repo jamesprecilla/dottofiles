@@ -5,8 +5,7 @@ This is a dotfiles repo. All config files are symlinked from here to their syste
 - `zshrc` → `~/.zshrc` — Shell config, aliases, PATH, prompt setup
 - `gitconfig` → `~/.gitconfig` — Git user identity
 - `wezterm.lua` → `~/.wezterm.lua` — Terminal emulator config
-- `aerospace.toml` — Tiling window manager (AeroSpace); Preview opens on workspace S, floating, stretched to full width by `aerospace-fullwidth.js` (needs AeroSpace accessibility permission)
-- `wm` → `~/.local/bin/wm` — `wm lesto` / `wm aerospace` switches window manager keeping every window on its workspace (Lesto is on trial; only AeroSpace starts at login). Lesto is James's own window manager, faster than AeroSpace (`~/Personal/Projects/lesto`, see its CLAUDE.md); its keys and app workspaces are in `lesto.conf` → `~/.config/lesto.conf`: keep them the same as `aerospace.toml`
+- `lesto.conf` → `~/.config/lesto.conf` — Keys and app workspaces of Lesto, James's own window manager (`~/Personal/Projects/lesto`, see its CLAUDE.md), starts at login; run `lesto reload` after an edit
 - `p10k.zsh` — Powerlevel10k prompt theme
 - `nvim/` — Neovim config
 - `pdfview` — PDF viewer with zoom/pan used by `op`: wheel moves and turns pages, Cmd+wheel zooms, Cmd+Option+wheel moves left/right, dragging with the right button moves the page, with the left button selects text and copies it on release. The Cmd bindings are in `wezterm.lua` (`pdfview_wheel`); pages come from `pdftoppm` (brew poppler); falls back to tdf outside WezTerm
@@ -14,7 +13,6 @@ This is a dotfiles repo. All config files are symlinked from here to their syste
 - `zprofile` — Homebrew shell env
 - `blor-errors/` — Password-protected page of the BLOR prod errors in AWS CloudWatch (`level = "error"` in `blor-website-log-group`, Logs Insights, up to 90 days, grouped by message). Docker container on the Mac mini at http://100.115.194.118:8094 (Tailscale only), deployed in `~/blor-errors`. The password is the `BLOR_ERRORS_PASSWORD` env var, set on the container in Portainer (Duplicate/Edit → Env), not in the repo; without it the page only says it is missing. AWS access: an `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` pair in Portainer if one exists, otherwise the page's "Connect AWS" button runs an SSO device login (BlorTeam role) and keeps the refreshable token in `~/blor-errors/data/` on the Mini. Redeploy after editing: `blor-errors/deploy.sh` (keeps the env vars set in Portainer)
 - Launcher (Cmd+Space, Alt+Space): Scatto, James's own app in `~/Personal/Projects/scatto` (see its CLAUDE.md), starts at login. Its shortcuts are one per line in `~/.config/scatto.conf`, deliberately not in this repo: they hold private addresses and this repo is public. The alias apps that used to be in `/Applications` are gone.
-- `hammerspoon/init.lua` → `~/.hammerspoon/init.lua` — Hammerspoon (auto-reloads on save). `hammerspoon/accents.lua` (loaded by init.lua via dofile, not symlinked): typing a vowel then `'` swaps it for the accented vowel (è, or é for perché/né/sé/-tré), skips po'/mo'/be' and words opened by `'`, reverts to vowel+`'` if a letter follows (you're) or `'` is typed again; off in Code/Navicat/Bruno; Ctrl+Alt+A toggles it
 
 ## Rules
 
